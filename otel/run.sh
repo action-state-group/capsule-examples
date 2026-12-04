@@ -95,8 +95,10 @@ esac
 
 "$python" -m venv "$work/venv"
 # $extra is one package name or empty, so it is left unquoted on purpose.
+# PYTHONWARNINGS=ignore keeps setuptools' packaging deprecation warnings,
+# printed while pip builds capsule-emit from source, out of the output.
 # shellcheck disable=SC2086
-"$work/venv/bin/python" -m pip install --quiet --disable-pip-version-check --no-warn-script-location --upgrade \
+PYTHONWARNINGS=ignore "$work/venv/bin/python" -m pip install --quiet --disable-pip-version-check --no-warn-script-location --upgrade \
   "$spec" "pydantic>=2" opentelemetry-sdk $extra
 "$work/venv/bin/python" - <<'EOF'
 import importlib.metadata as m
