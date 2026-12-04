@@ -7,16 +7,15 @@ through the payments tool. This quickstart:
 1. shows seal() refusing a Pydantic model with a float payout, and the Decimal fix;
 2. seals the decision inside the open ``claims.decide`` span, with the
    ``org.agentactioncapsule.otel`` block (trace and span ids as SHA-256
-   digests) and the capsule id stamped back on the span;
+   digests) and the capsule id set back on the span;
 3. seals the payment the same way inside the open ``payments.pay`` span;
 4. composes the action's account: seal(who(...), can(...), did(...), audit(...));
-5. verifies every record it sealed.
+5. checks every record it sealed, as the ledger holds it.
 
 Run: sh otel/run.sh N
 """
 from __future__ import annotations
 
-import hashlib
 import sys
 import tempfile
 from pathlib import Path
@@ -26,14 +25,14 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from agent import CLAIM_ID, DEVELOPER, OPERATOR, ClaimDecision, FloatClaimDecision, make_provider, run_agent  # noqa: E402
 from agent_action_capsule.canonical import FloatInDigestError  # noqa: E402
+from checks import check_record, require, sha256_hex  # noqa: E402
 from opentelemetry.sdk.trace.export import SimpleSpanProcessor  # noqa: E402
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter  # noqa: E402
 
 from capsule_emit import audit, can, did, seal, who  # noqa: E402
 from capsule_emit.ledger import read_ledger  # noqa: E402
 from capsule_emit.otel import OTEL_BLOCK_KEY, REVERSE_JOIN_ATTRIBUTE, build_otel_block, stamp_reverse_join  # noqa: E402
-from capsule_emit.verification import verify_capsule  # noqa: E402
-from capsule_emit.verify import verify_input_digest  # noqa: E402
+from capsule_emit.verify import VerifyReason, verify_input_digest  # noqa: E402
 
 
 def otel_block(span: Any, name: str) -> dict[str, Any]:
@@ -51,7 +50,7 @@ def otel_block(span: Any, name: str) -> dict[str, Any]:
 def main() -> int:
     ledger = Path(tempfile.mkdtemp(prefix="capsule-n-")) / "ledger"
     common = {"operator": OPERATOR, "developer": DEVELOPER, "ledger": ledger}
-    memory = InMemorySpanExporter()
+    memory = InMemorySpanExporter()  # only to check the ended spans afterwards
     provider = make_provider(SimpleSpanProcessor(memory))
     tracer = provider.get_tracer("claims-agent")
     sealed: dict[str, Any] = {}
@@ -62,10 +61,10 @@ def main() -> int:
         try:
             seal(as_float, action="decide_claim", **common)
         except FloatInDigestError as exc:
-            assert "payout" in str(exc), exc
+            require("payout" in str(exc), f"the float refusal names the field: {exc}")
             print(f"1. float payout refused, as expected:\n   {exc}")
         else:
-            raise AssertionError("seal() accepted a float payout")
+            raise SystemExit("check failed: seal() accepted a float payout")
         # 2. The decision record, correlated to this span.
         capsule = seal(
             decision,
@@ -79,7 +78,7 @@ def main() -> int:
               f"payout {decision.payout} -> capsule {capsule.capsule_id[:16]}...")
 
     def on_pay(span: Any, decision: ClaimDecision, payment: dict[str, str]) -> None:
-        # 3. The payment effect, correlated to its own span in the same trace.
+        # 3. The payment effect over the tool's response, correlated to its own span.
         capsule = seal(
             {"claim_id": decision.claim_id, "amount": f"{decision.payout:.2f}", "currency": "USD"},
             action="pay_claim",
@@ -95,50 +94,50 @@ def main() -> int:
 
     run = run_agent(tracer, CLAIM_ID, on_decide=on_decide, on_pay=on_pay)
     provider.shutdown()
-    spans = {span.name: span for span in memory.get_finished_spans()}
-    decision_capsule, payment_capsule = sealed["decision"], sealed["payment"]
+    require(set(sealed) == {"decision", "payment"}, "the agent decided and paid")
+    decision_id, payment_id = sealed["decision"].capsule_id, sealed["payment"].capsule_id
 
-    # 4. The action's account: who acted, under what authority, what it did, who checked.
+    # 4. The action's account: who acted, under what authority, what it did, what checked it.
     expected = run.claim["expected"]
+    got = {"decision": run.decision.decision, "reason": run.decision.reason, "payout": f"{run.decision.payout:.2f}"}
+    want = {"decision": expected["decision"], "reason": expected["reason"], "payout": expected["payout"]}
     composition = seal(
         who({"agent": DEVELOPER, "operator": OPERATOR}),
-        can({"authority": "approve and pay claims within the policy coverage limit", "policy_id": run.claim["policy_id"]}),
-        did(decision_capsule),
-        audit({"check": "decision matches the dataset's expected decision",
-               "expected": expected["decision"], "payout": expected["payout"],
-               "result": "pass" if expected["decision"] == run.decision.decision else "fail"}),
+        can({"authority": "approve and pay claims within the policy coverage limit",
+             "policy_id": run.claim["policy_id"]}),
+        did(sealed["decision"]),
+        audit({"check": "the decision matches the dataset's expected decision, reason and payout",
+               "expected": want, "got": got, "result": "pass" if got == want else "fail"}),
         **common,
     )
     print(f"4. who/can/did/audit composition -> capsule {composition.capsule_id[:16]}...")
+    require(got == want, f"the agent's decision {got} matches the dataset's {want}")
 
-    # 5. Verify what was sealed.
-    assert run.decision.decision == expected["decision"] and str(run.decision.payout) == expected["payout"]
-    for label, capsule in (("decision", decision_capsule), ("payment", payment_capsule), ("composition", composition)):
-        result = verify_capsule(capsule.capsule)
-        assert result.ok, (label, [f.detail for f in result.findings])
-    digest = verify_input_digest(decision_capsule.capsule, run.decision)
-    assert digest.ok, digest
-    def sha256(text: str) -> str:
-        return hashlib.sha256(text.encode()).hexdigest()
-
-    for name, capsule in (("claims.decide", decision_capsule), ("payments.pay", payment_capsule)):
+    # 5. Check what was sealed, from the ledger.
+    records = {r["capsule_id"]: r for r in read_ledger(ledger)}
+    for capsule_id, record in records.items():
+        check_record(record, f"record {capsule_id[:16]}")
+    decision_record, payment_record = records[decision_id], records[payment_id]
+    digest = verify_input_digest(decision_record, run.decision)
+    require(digest.reason is VerifyReason.VERIFIED, f"the decision digest matches the decision: {digest}")
+    spans = {span.name: span for span in memory.get_finished_spans()}
+    for name, record in (("claims.decide", decision_record), ("payments.pay", payment_record)):
         span = spans[name]
-        block = capsule.capsule["model_attestation"]["compute_attestation"][OTEL_BLOCK_KEY]
-        assert block["trace_id"] == sha256(run.trace_id), block
-        assert block["span_id"] == sha256(f"{span.get_span_context().span_id:016x}"), (name, block)
-        assert span.attributes[REVERSE_JOIN_ATTRIBUTE] == capsule.capsule_id, name
-    assert REVERSE_JOIN_ATTRIBUTE not in spans["policy.lookup"].attributes
-    effect = payment_capsule.capsule["effect"]
-    assert (effect["type"], effect["status"]) == ("pay_claim", "confirmed"), effect
-    members = composition.capsule["model_attestation"]["compute_attestation"]["composed_members"]
-    assert [m["slot"] for m in members] == ["who", "can", "did", "audit"], members
-    assert members[2]["digest"] == decision_capsule.capsule_id
-    in_ledger = {record["capsule_id"] for record in read_ledger(ledger)}
-    assert {m["digest"] for m in members} <= in_ledger, "a composition member is missing from the ledger"
-    print("5. verified: all three records VALID; the decision digest matches the decision; "
-          "decision and payment each carry the digest of their own span id and of the "
-          "same trace id, and each span carries its capsule id; the composition cites all "
-          "four members, each in the ledger, with the decision in its did slot")
+        block = record["model_attestation"]["compute_attestation"][OTEL_BLOCK_KEY]
+        require(block["trace_id"] == sha256_hex(run.trace_id), f"{name}: trace id digest")
+        require(block["span_id"] == sha256_hex(f"{span.get_span_context().span_id:016x}"), f"{name}: span id digest")
+        require(span.attributes.get(REVERSE_JOIN_ATTRIBUTE) == record["capsule_id"], f"{name}: the span names its record")
+    require(REVERSE_JOIN_ATTRIBUTE not in spans["policy.lookup"].attributes, "policy.lookup names no record")
+    effect = payment_record["effect"]
+    require((effect["type"], effect["status"]) == ("pay_claim", "confirmed"), f"payment effect {effect}")
+    members = records[composition.capsule_id]["model_attestation"]["compute_attestation"]["composed_members"]
+    require([m["slot"] for m in members] == ["who", "can", "did", "audit"], f"composition slots {members}")
+    require(members[2]["digest"] == decision_id, "the did slot cites the decision record")
+    require(all(m["digest"] in records for m in members), "every composition member is in the ledger")
+    print(f"5. checked all {len(records)} records in the ledger: each is well formed, unchanged since "
+          "sealing and signed by the key it names; the decision digest matches the decision; decision "
+          "and payment each carry the digest of their own span id and of the same trace id, and each "
+          "span names its record; the composition cites all four members, the decision in its did slot")
     print(f"ledger: {ledger}")
     return 0
 

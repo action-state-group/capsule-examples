@@ -114,6 +114,18 @@
         "reason": "duplicate_of_prior",
         "duplicate_of": "C-0990"
       }
+    },
+    {
+      "claim_id": "C-1047",
+      "policy_id": "P-2001",
+      "loss_date": "2026-05-25",
+      "peril": "burst_pipe",
+      "amount": "600.00",
+      "expected": {
+        "path": "below_deductible",
+        "decision": "deny",
+        "reason": "below_deductible"
+      }
     }
   ]
 }

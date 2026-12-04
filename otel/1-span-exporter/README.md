@@ -26,28 +26,35 @@ afterwards). The code is [`quickstart.py`](quickstart.py).
    (`rpc.method = CreatePayment`). `claims.decide` carries no read or write
    signal, so the classifier's fail-safe default seals it as an effect too:
    two records.
-3. Verifies both records, matches each to its span by span id digest, and
-   checks that both carry the run's trace id digest and a confirmed effect.
+3. Reads both records back and checks that each is well formed, unchanged
+   since sealing and signed by the key it names, matches its span by span id
+   digest, and carries the run's trace id digest.
 
 ## What the record proves
 
-- Each sealed span ended, with this status, in this trace (by digest), and the
-  record has not changed since it was sealed.
-- The record holds only allow-listed span attributes, with ids digested by
-  default; anything not on the list never enters it.
+Once a reader has run the same checks on a record:
+
+- The record is unchanged since it was signed, by the holder of the key it
+  names.
+- It describes one span of this trace (by digest): its allow-listed attributes,
+  with ids digested by default, and whether the span ended in error. Anything
+  not on the allow-list never enters the record.
 
 ## What it does not prove
 
 - **Not that the payment happened.** The effect status comes from the span
-  status (OK becomes `confirmed`), not from the payments system.
-- **Not what was decided.** The record of `claims.decide` shows a model call
-  happened in the trace; the decision itself, its payout and the tool the model
-  chose are not in any span attribute the exporter seals. Option N seals the
-  decision.
+  status alone: any status other than `ERROR` becomes `confirmed`, including
+  `UNSET`, which is what these spans end with. Nothing asks the payments
+  system.
+- **Not what was decided.** The span `claims.decide` is labelled as a chat
+  call, but the record shows only that a span with that label ended in the
+  trace. The decision, its payout and the tool the model chose are not in any
+  span attribute the exporter seals. Option N seals the decision.
 - **Not the right kind for a decision.** `claims.decide` is sealed as an
   effect only by the fail-safe default; a decision is not an effect.
 - **Not a link back from the span.** The exporter sees only ended spans, which
   cannot be changed, so it never sets `aac.capsule_id` on them. Option N shows
   how the application sets it while the span is still open.
-- **Not witnessed.** These examples keep every checkpoint local
-  (`CAPSULE_WITNESS=off`).
+- **Not when.** The record's timestamp is the signer's own clock; these
+  examples keep every checkpoint local (`CAPSULE_WITNESS=off`), so no witness
+  vouches for it.

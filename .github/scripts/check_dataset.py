@@ -5,12 +5,12 @@
 - It is labelled fictitious and Apache-2.0.
 - No JSON float token anywhere; every money value is a decimal string with
   two places.
-- Every claim has an id, policy id, loss date, amount and expected decision,
-  and every reference resolves.
-- Every path has at least one claim: clean approve, over-limit, lapsed policy,
-  excluded peril, duplicate of a prior claim.
+- Ids are non-empty and unique; every claim has an id, policy id, loss date,
+  amount and expected decision, and every reference resolves.
 - The decision rules, applied here independently of the quickstarts' agent,
-  reproduce every claim's expected decision, reason and payout.
+  reproduce every claim's expected path, decision, reason and payout.
+- Each path capsule-emit#524 requires has at least one claim: clean approve,
+  over-limit, lapsed policy, excluded peril, duplicate of a prior claim.
 
 Standard library only. ``--self-test`` also checks that broken copies fail.
 """
@@ -26,9 +26,18 @@ from pathlib import Path
 from typing import Any
 
 DATASET = Path(__file__).resolve().parents[2] / "claims-dataset" / "claims.json"
-MONEY = re.compile(r"^(0|[1-9][0-9]*)\.[0-9]{2}$")
-PATHS = {"clean_approve", "over_limit", "lapsed_policy", "excluded_peril", "duplicate_of_prior"}
-DECISIONS = {"approve", "deny", "refer"}
+MONEY = re.compile(r"(0|[1-9][0-9]*)\.[0-9]{2}")
+#: The paths capsule-emit#524 requires a claim for.
+REQUIRED_PATHS = {"clean_approve", "over_limit", "lapsed_policy", "excluded_peril", "duplicate_of_prior"}
+#: Each rule's reason and the path it tests.
+PATH_FOR_REASON = {
+    "policy_lapsed": "lapsed_policy",
+    "excluded_peril": "excluded_peril",
+    "duplicate_of_prior": "duplicate_of_prior",
+    "over_limit": "over_limit",
+    "below_deductible": "below_deductible",
+    "covered": "clean_approve",
+}
 CLAIM_FIELDS = ("claim_id", "policy_id", "loss_date", "peril", "amount", "expected")
 
 
@@ -46,12 +55,17 @@ def load(text: str) -> Any:
 
 
 def expected_for(claim: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
-    """The decision rules in the README's order."""
+    """The decision rules in the README's order, with the path each tests."""
     policy = next(p for p in data["policies"] if p["policy_id"] == claim["policy_id"])
+    amount = Decimal(claim["amount"])
+
+    def result(decision: str, reason: str, **extra: str) -> dict[str, Any]:
+        return {"path": PATH_FOR_REASON[reason], "decision": decision, "reason": reason, **extra}
+
     if not policy["active"]:
-        return {"decision": "deny", "reason": "policy_lapsed"}
+        return result("deny", "policy_lapsed")
     if claim["peril"] in policy["exclusions"]:
-        return {"decision": "deny", "reason": "excluded_peril", "exclusion_code": claim["peril"]}
+        return result("deny", "excluded_peril", exclusion_code=claim["peril"])
     window = data["rules"]["duplicate_window_days"]
     loss = date.fromisoformat(claim["loss_date"])
     for prior in data["prior_claims"]:
@@ -60,26 +74,58 @@ def expected_for(claim: dict[str, Any], data: dict[str, Any]) -> dict[str, Any]:
             and prior["peril"] == claim["peril"]
             and abs((loss - date.fromisoformat(prior["loss_date"])).days) <= window
         ):
-            return {"decision": "refer", "reason": "duplicate_of_prior", "duplicate_of": prior["claim_id"]}
-    if Decimal(claim["amount"]) > Decimal(policy["coverage_limit"]):
-        return {"decision": "refer", "reason": "over_limit"}
-    payout = Decimal(claim["amount"]) - Decimal(policy["deductible"])
-    return {"decision": "approve", "reason": "covered", "payout": f"{payout:.2f}"}
+            return result("refer", "duplicate_of_prior", duplicate_of=prior["claim_id"])
+    if amount > Decimal(policy["coverage_limit"]):
+        return result("refer", "over_limit")
+    if amount <= Decimal(policy["deductible"]):
+        return result("deny", "below_deductible")
+    return result("approve", "covered", payout=f"{amount - Decimal(policy['deductible']):.2f}")
 
 
 def check(data: Any) -> list[str]:
     errors: list[str] = []
 
-    def money(value: Any, where: str) -> None:
-        if not isinstance(value, str) or not MONEY.match(value):
-            errors.append(f"{where}: {value!r} is not a decimal string with two places")
+    def money(value: Any, where: str) -> bool:
+        if isinstance(value, str) and MONEY.fullmatch(value):
+            return True
+        errors.append(f"{where}: {value!r} is not a decimal string with two places")
+        return False
+
+    def valid_date(value: Any, where: str) -> bool:
+        try:
+            date.fromisoformat(value)
+            return True
+        except (TypeError, ValueError):
+            errors.append(f"{where}: {value!r} is not a YYYY-MM-DD date")
+            return False
+
+    def ids(rows: list[Any], key: str, kind: str) -> list[str]:
+        found = [r.get(key) if isinstance(r, dict) else None for r in rows]
+        for value in found:
+            if not isinstance(value, str) or not value:
+                errors.append(f"{kind}: {key} {value!r} is not a non-empty string")
+        dupes = sorted({v for v in found if isinstance(v, str) and found.count(v) > 1})
+        if dupes:
+            errors.append(f"{kind}: repeated {key} {dupes}")
+        return found
 
     if data.get("fictitious") is not True:
         errors.append("top level: fictitious must be true")
     if data.get("license") != "Apache-2.0":
         errors.append("top level: license must be Apache-2.0")
-    policies = {p.get("policy_id"): p for p in data.get("policies", [])}
+    window = data.get("rules", {}).get("duplicate_window_days")
+    if not isinstance(window, int) or isinstance(window, bool) or window < 0:
+        errors.append(f"rules: duplicate_window_days {window!r} is not a non-negative integer")
     exclusions = data.get("exclusions", {})
+    policy_rows = data.get("policies", [])
+    claims = data.get("claims", [])
+    priors = data.get("prior_claims", [])
+    ids(policy_rows, "policy_id", "policies")
+    ids(claims + priors, "claim_id", "claims and prior claims")
+    if errors:
+        return errors
+
+    policies = {p["policy_id"]: p for p in policy_rows}
     for pid, policy in policies.items():
         money(policy.get("coverage_limit"), f"policy {pid} coverage_limit")
         money(policy.get("deductible"), f"policy {pid} deductible")
@@ -88,46 +134,37 @@ def check(data: Any) -> list[str]:
         for code in policy.get("exclusions", []):
             if code not in exclusions:
                 errors.append(f"policy {pid}: exclusion {code!r} is not in the exclusions table")
-    priors = data.get("prior_claims", [])
     for prior in priors:
-        money(prior.get("amount"), f"prior claim {prior.get('claim_id')} amount")
+        where = f"prior claim {prior['claim_id']}"
+        money(prior.get("amount"), f"{where} amount")
+        valid_date(prior.get("loss_date"), f"{where} loss_date")
         if prior.get("policy_id") not in policies:
-            errors.append(f"prior claim {prior.get('claim_id')}: unknown policy {prior.get('policy_id')!r}")
-    ids = [c.get("claim_id") for c in data.get("claims", [])] + [p.get("claim_id") for p in priors]
-    if len(ids) != len(set(ids)):
-        errors.append("claim ids are not unique")
-    seen_paths: set[str] = set()
-    for claim in data.get("claims", []):
-        cid = claim.get("claim_id")
+            errors.append(f"{where}: unknown policy {prior.get('policy_id')!r}")
+    if errors:
+        return errors
+
+    covered: set[str] = set()
+    for claim in claims:
+        cid = claim["claim_id"]
+        before = len(errors)
         missing = [f for f in CLAIM_FIELDS if f not in claim]
         if missing:
             errors.append(f"claim {cid}: missing {missing}")
             continue
         money(claim["amount"], f"claim {cid} amount")
-        try:
-            date.fromisoformat(claim["loss_date"])
-        except ValueError:
-            errors.append(f"claim {cid}: loss_date {claim['loss_date']!r} is not YYYY-MM-DD")
-            continue
+        valid_date(claim["loss_date"], f"claim {cid} loss_date")
         if claim["policy_id"] not in policies:
             errors.append(f"claim {cid}: unknown policy {claim['policy_id']!r}")
-            continue
-        expected = dict(claim["expected"])
-        path = expected.pop("path", None)
-        if path not in PATHS:
-            errors.append(f"claim {cid}: path {path!r} is not one of {sorted(PATHS)}")
-        else:
-            seen_paths.add(path)
-        if expected.get("decision") not in DECISIONS:
-            errors.append(f"claim {cid}: decision {expected.get('decision')!r} is not one of {sorted(DECISIONS)}")
-        if "payout" in expected:
-            money(expected["payout"], f"claim {cid} expected payout")
-        if errors:
+        if "payout" in claim["expected"]:
+            money(claim["expected"]["payout"], f"claim {cid} expected payout")
+        if len(errors) > before:
             continue
         derived = expected_for(claim, data)
-        if derived != expected:
-            errors.append(f"claim {cid}: expected {expected} but the rules give {derived}")
-    for path in sorted(PATHS - seen_paths):
+        if derived != claim["expected"]:
+            errors.append(f"claim {cid}: expected {claim['expected']} but the rules give {derived}")
+        else:
+            covered.add(derived["path"])
+    for path in sorted(REQUIRED_PATHS - covered):
         errors.append(f"no claim covers the {path} path")
     return errors
 
@@ -138,18 +175,20 @@ def self_test(text: str) -> list[str]:
     claim = next(c for c in base["claims"] if c["claim_id"] == "C-1042")
     broken: dict[str, Any] = {}
 
-    m = copy.deepcopy(base)
-    next(c for c in m["claims"] if c["claim_id"] == "C-1042")["amount"] = "2250"
-    broken["amount without two decimal places"] = m
-    m = copy.deepcopy(base)
-    m["claims"] = [c for c in m["claims"] if c["expected"]["path"] != "lapsed_policy"]
-    broken["lapsed policy path removed"] = m
-    m = copy.deepcopy(base)
-    next(c for c in m["claims"] if c["claim_id"] == "C-1042")["expected"]["payout"] = "1250.01"
-    broken["wrong expected payout"] = m
-    m = copy.deepcopy(base)
-    m["fictitious"] = False
-    broken["not labelled fictitious"] = m
+    def mutate(name: str, change: Any) -> None:
+        data = copy.deepcopy(base)
+        change(data, next(c for c in data["claims"] if c["claim_id"] == "C-1042"))
+        broken[name] = data
+
+    mutate("amount without two decimal places", lambda d, c: c.update(amount="2250"))
+    mutate("amount with a trailing newline", lambda d, c: c.update(amount="2250.00\n"))
+    mutate("lapsed policy path removed",
+           lambda d, c: d.update(claims=[x for x in d["claims"] if x["expected"]["path"] != "lapsed_policy"]))
+    mutate("wrong expected payout", lambda d, c: c["expected"].update(payout="1250.01"))
+    mutate("wrong path label", lambda d, c: c["expected"].update(path="over_limit"))
+    mutate("null claim id", lambda d, c: c.update(claim_id=None))
+    mutate("repeated policy id", lambda d, c: d["policies"].append(copy.deepcopy(d["policies"][0])))
+    mutate("not labelled fictitious", lambda d, c: d.update(fictitious=False))
 
     wrong = [name for name, data in broken.items() if not check(data)]
     amount = f'"amount": "{claim["amount"]}"'
@@ -159,7 +198,9 @@ def self_test(text: str) -> list[str]:
         "repeated amount key": text.replace(amount, f'{amount}, "amount": "1.00"', 1),
     }
     for name, bad in bad_texts.items():
-        assert bad != text, name
+        if bad == text:
+            wrong.append(f"{name} (mutation did not apply)")
+            continue
         try:
             load(bad)
             wrong.append(name)
@@ -180,7 +221,7 @@ def main(argv: list[str]) -> int:
         print(f"FAIL {error}")
     if errors:
         return 1
-    print(f"ok: {DATASET.name}: {len(data['claims'])} claims cover all {len(PATHS)} paths; "
+    print(f"ok: {DATASET.name}: {len(data['claims'])} claims cover all {len(REQUIRED_PATHS)} required paths; "
           "every expected decision matches the rules")
     if "--self-test" in argv:
         wrong = self_test(text)

@@ -12,7 +12,8 @@ sh otel/run.sh N
 
 From the repository root. It needs Python 3.10 or later and network access to
 PyPI: it makes a fresh virtual environment, installs the latest capsule-emit
-release, runs [`quickstart.py`](quickstart.py) and removes the environment.
+release, runs [`quickstart.py`](quickstart.py) and removes the environment. The
+records stay in the temporary ledger folder it prints.
 
 ## What the run does
 
@@ -29,39 +30,49 @@ release, runs [`quickstart.py`](quickstart.py) and removes the environment.
    payment as a confirmed effect over the tool's response, with its own block.
    The payments tool is a local stub: no money moves.
 4. **The action's account.** `seal(who(...), can(...), did(...), audit(...))`
-   seals one composition record that cites four members by digest: who acted
-   (the agent and operator), under what authority (approve and pay within the
-   policy limit), what it did (the decision record), and what checked it (the
-   decision matched the dataset's expected decision).
-5. **Verification.** Every record verifies; the decision digest matches the
-   decision; each record carries the digest of its own span id and of the run's
-   trace id; each span carries its record's capsule id; all four composition
-   members are in the ledger. Any failed check stops the run with an error.
+   seals one composition record that cites four member records by digest: who
+   acted (the agent and operator), under what authority (approve and pay
+   within the policy limit), what it did (the decision record), and what
+   checked it (the decision, reason and payout compared with the dataset's).
+5. **Checks.** It reads every record back from the ledger and checks that each
+   is well formed, unchanged since sealing (its id is the digest of its
+   content) and signed by the key it names; that the decision digest matches
+   the decision; that each record carries the digest of its own span id and of
+   the run's trace id, and each span names its record; and that the
+   composition's four members are all in the ledger. Any failed check stops
+   the run with an error.
 
 ## What the record proves
 
-- The signer sealed this decision, with this payout, at seal time, and the
-  record has not changed since.
-- The decision record and the payment record name the same trace, by digest:
-  someone holding your trace export can find the spans for each record, and
-  each span names its record.
-- The composition binds who, can, did and audit members as one account of the
-  action; changing any member breaks the reference.
+Once a reader has run the same checks on a record:
+
+- The record is unchanged since it was signed, and the holder of the key it
+  names signed it. Which person or system holds that key is outside the
+  record.
+- The sealed decision is exactly this decision, with this payout: anyone who
+  has the decision can recompute its digest and compare.
+- The decision record and the payment record name the same trace, by digest,
+  and each names its own span: someone holding your trace export can find the
+  spans for each record, and each span names its record.
+- The composition binds its who, can, did and audit members into one account;
+  changing any member changes its digest and breaks the reference.
 
 ## What it does not prove
 
 - **Not cause.** A shared trace groups the decision and the payment; it does
   not prove the decision caused the payment. A trace id is whatever the
   process that started the trace chose.
-- **Not an outside authority.** The `can` member here is the agent's own
-  statement of its authority, sealed by the same key. The composition records
-  what was claimed; it does not issue or check a grant. A grant someone else
-  signed enters with `received()`.
+- **Not an outside authority.** The `can` member is the agent's own statement
+  of its authority, signed with the same key. The composition records what was
+  claimed; it does not issue or check a grant. A grant someone else signed
+  enters with `received()`.
+- **Not when.** The record's timestamp is the signer's own clock. These
+  examples keep every checkpoint local (`CAPSULE_WITNESS=off` in `run.sh`), so
+  no witness vouches for the time or the order. To have checkpoints witnessed
+  in your own code, leave `CAPSULE_WITNESS` unset and set `CAPSULE_WITNESS_URL`
+  to the witness you choose.
 - **Not a telemetry event.** `aac.capsule_id` on a span is a lookup aid with a
   provisional name, not an event of the AAC telemetry-binding profile.
-- **Not witnessed.** These examples keep every checkpoint local
-  (`CAPSULE_WITNESS=off`). Records are self-attested until you name a witness
-  with `CAPSULE_WITNESS_URL`.
 - **Not what the model saw.** Only the digest of the sealed decision enters
   the record; no prompt, completion or tool argument text does.
 

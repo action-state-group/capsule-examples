@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: Apache-2.0
 # The claims dataset check, then the claims agent and every OpenTelemetry
 # quickstart, each against the latest capsule-emit release and against
-# capsule-emit main as of the run. .github/scripts/check-all.sh runs the same
-# set locally.
+# capsule-emit main, resolved once per run so every job tests the same commit.
+# .github/scripts/check-all.sh runs the same set locally.
 name: Examples
 
 on:
@@ -15,7 +15,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
+  # One group per pull request (a newer push cancels the older run); a run on
+  # main or a dispatch gets its own group and is never cancelled.
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -31,8 +33,23 @@ jobs:
       - name: check the dataset
         run: python .github/scripts/check_dataset.py --self-test
 
+  resolve:
+    name: resolve capsule-emit main
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      spec: ${{ steps.main.outputs.spec }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: resolve capsule-emit main
+        id: main
+        run: |
+          spec=$(sh .github/scripts/resolve-capsule-emit-main.sh)
+          echo "spec=$spec" >> "$GITHUB_OUTPUT"
+
   quickstart:
     name: ${{ matrix.example }} on capsule-emit ${{ matrix.capsule-emit }} (Python ${{ matrix.python }})
+    needs: resolve
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -46,12 +63,10 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ matrix.python }}
-      - name: resolve capsule-emit main
-        if: matrix.capsule-emit == 'main'
-        run: |
-          spec=$(sh .github/scripts/resolve-capsule-emit-main.sh)
-          echo "CAPSULE_EMIT_SPEC=$spec" >> "$GITHUB_ENV"
       - name: run ${{ matrix.example }}
         env:
           EXAMPLE: ${{ matrix.example }}
-        run: sh otel/run.sh "$EXAMPLE"
+          CAPSULE_EMIT_SPEC: ${{ matrix.capsule-emit == 'main' && needs.resolve.outputs.spec || '' }}
+        run: |
+          if [ -z "$CAPSULE_EMIT_SPEC" ]; then unset CAPSULE_EMIT_SPEC; fi
+          sh otel/run.sh "$EXAMPLE"

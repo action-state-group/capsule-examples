@@ -19,7 +19,8 @@ results.
 - `claims`: inbound claims. Each has `claim_id`, `policy_id`, `loss_date`
   (YYYY-MM-DD), `peril`, `amount`, and `expected`: the `decision`
   (`approve`, `deny` or `refer`), the `reason`, the `path` it tests, and
-  `payout`, `exclusion_code` or `duplicate_of` where they apply.
+  `payout`, `exclusion_code` or `duplicate_of` where they apply. Ids are
+  unique across the file.
 
 Every amount is a decimal string with two places, such as `"1250.00"`, never a
 JSON number. A float has no single exact form to digest, so capsule-emit's
@@ -35,7 +36,9 @@ Applied in this order; the first that matches decides:
 3. A prior claim on the same policy for the same peril has a loss date within
    `rules.duplicate_window_days` (30) days: **refer**, `duplicate_of_prior`.
 4. The amount is over the policy's coverage limit: **refer**, `over_limit`.
-5. Otherwise: **approve**, `covered`, payout = amount minus deductible.
+5. The amount is not above the policy's deductible: **deny**,
+   `below_deductible` (nothing to pay).
+6. Otherwise: **approve**, `covered`, payout = amount minus deductible.
 
 | Claim | Path | Expected |
 |---|---|---|
@@ -44,17 +47,21 @@ Applied in this order; the first that matches decides:
 | C-1044 | lapsed policy | deny, `policy_lapsed` |
 | C-1045 | excluded peril | deny, `excluded_peril` (flood) |
 | C-1046 | duplicate of a prior claim | refer, `duplicate_of_prior` (C-0990, 21 days earlier) |
+| C-1047 | below the deductible | deny, `below_deductible` (600.00 against a 1000.00 deductible) |
 
 ## Who uses it
 
 - The OpenTelemetry quickstarts in [`otel/`](../otel/), options N, 1, 2 and 3:
   each runs claim C-1042.
-- `python otel/agent.py` runs the quickstarts' claims agent over every claim
-  and checks it reaches each expected decision.
+- `sh otel/run.sh agent` runs the quickstarts' claims agent over every claim
+  and checks it reaches each expected decision, and that only the approved
+  claim reaches the payments tool.
 
 ## How it is checked
 
 [`.github/scripts/check_dataset.py`](../.github/scripts/check_dataset.py)
-(standard library only) fails on a float, NaN or repeated key, a malformed
-amount, a missing field or reference, a path with no claim, or an expected
-decision the rules above do not give. CI runs it on every pull request.
+(standard library only) fails on a float, NaN or repeated key, a missing,
+empty or repeated id, a malformed amount or date, a missing field or
+reference, a path label the rules do not give, one of the five paths with no
+claim, or an expected decision the rules above do not give. CI runs it on
+every pull request.

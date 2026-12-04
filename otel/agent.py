@@ -104,6 +104,8 @@ def decide(claim: dict[str, Any], dataset: dict[str, Any]) -> ClaimDecision:
             return result("refer", "duplicate_of_prior")
     if amount > Decimal(policy["coverage_limit"]):
         return result("refer", "over_limit")
+    if amount <= Decimal(policy["deductible"]):
+        return result("deny", "below_deductible")
     return result("approve", "covered", amount - Decimal(policy["deductible"]))
 
 
@@ -130,12 +132,15 @@ PayHook = Callable[[Any, ClaimDecision, "dict[str, str]"], None]
 
 
 def make_provider(*processors: Any) -> Any:
-    """A TracerProvider that samples every span, whatever OTEL_TRACES_SAMPLER
-    says, with *processors* added."""
+    """A TracerProvider for the example, with *processors* added. It samples
+    every span and names a fictitious service, whatever the OTEL_* variables in
+    your shell say, so a run never carries your own service names."""
+    from opentelemetry.sdk.resources import Resource
     from opentelemetry.sdk.trace import TracerProvider
     from opentelemetry.sdk.trace.sampling import ALWAYS_ON
 
-    provider = TracerProvider(sampler=ALWAYS_ON)
+    resource = Resource({"service.name": "claims-agent", "service.version": "1.0.0"})
+    provider = TracerProvider(sampler=ALWAYS_ON, resource=resource)
     for processor in processors:
         provider.add_span_processor(processor)
     return provider

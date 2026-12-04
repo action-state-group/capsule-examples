@@ -19,11 +19,14 @@ fails. Each README says what its records prove and what they do not.
 Files shared by the quickstarts:
 
 - [`agent.py`](agent.py): the claims agent, its Pydantic decision model and the
-  payments stub. `python otel/agent.py` checks it against every claim in the
+  payments stub. `sh otel/run.sh agent` checks it against every claim in the
   dataset.
 - [`otlp_file.py`](otlp_file.py): writes the agent's spans as a Collector
   `file` exporter writes them (OTLP/JSON Lines), for options 2 and 3.
-- [`run.sh`](run.sh): the one command each quickstart runs with.
+- [`checks.py`](checks.py): the record checks every quickstart ends with.
+- [`run.sh`](run.sh): the one command each quickstart runs with. It turns
+  witnessing off for the examples (`CAPSULE_WITNESS=off`) and ignores OTel
+  settings in your shell that would change what they show.
 
 Two more options, a Collector processor and a gateway trace-id join, are added
 when capsule-emit ships them.

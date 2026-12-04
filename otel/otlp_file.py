@@ -84,6 +84,7 @@ def run_and_export(directory: Path) -> tuple[Any, Path]:
     from opentelemetry.sdk.trace.export.in_memory_span_exporter import InMemorySpanExporter
 
     from agent import CLAIM_ID, make_provider, run_agent
+    from checks import require
 
     memory = InMemorySpanExporter()
     provider = make_provider(SimpleSpanProcessor(memory))
@@ -91,5 +92,5 @@ def run_and_export(directory: Path) -> tuple[Any, Path]:
     provider.shutdown()
     spans = memory.get_finished_spans()
     names = sorted(s.name for s in spans)
-    assert names == ["claims.decide", "payments.pay", "policy.lookup"], names
+    require(names == ["claims.decide", "payments.pay", "policy.lookup"], f"the run made the three spans: {names}")
     return run, write_otlp_jsonl(spans, directory / "claims-agent-traces.jsonl")
