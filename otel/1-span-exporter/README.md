@@ -36,9 +36,12 @@ Once a reader has run the same checks on a record:
 
 - The record is unchanged since it was signed, by the holder of the key it
   names.
-- It describes one span of this trace (by digest): its allow-listed attributes,
-  with ids digested by default, and whether the span ended in error. Anything
-  not on the allow-list never enters the record.
+- It carries the exporter's report of one ended span of this trace (by
+  digest): its allow-listed attributes, with ids digested by default, and
+  whether the span ended in error. Anything not on the allow-list never enters
+  the record. The signature shows who made the report, not that the span
+  really ran; this run checks each report against the spans it captured
+  separately in memory.
 
 ## What it does not prove
 

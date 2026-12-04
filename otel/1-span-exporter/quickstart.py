@@ -47,7 +47,8 @@ def main() -> int:
     require(len(records) == 2, f"two records, got {[r['action_id'] for r in records]}")
 
     by_span_digest = {sha256_hex(f"{s.get_span_context().span_id:016x}"): s for s in spans}
-    sealed_spans = []
+    sealed_spans: list[str] = []
+    statuses: list[str] = []
     for record in records:
         check_record(record, record["capsule_id"][:16])
         block = record["model_attestation"]["compute_attestation"][OTEL_BLOCK_KEY]
@@ -55,6 +56,7 @@ def main() -> int:
         span = by_span_digest.get(block["span_id"])
         require(span is not None, "the record's span id digest names a span of this run")
         sealed_spans.append(span.name)
+        statuses.append(f"{span.name} {span.status.status_code.name}")
         # The exporter maps any span status other than ERROR to "confirmed";
         # these spans end with status UNSET.
         require(span.status.status_code.name != "ERROR", f"{span.name} did not end in error")
@@ -63,7 +65,7 @@ def main() -> int:
     print("3. checked both records: each is well formed, unchanged since sealing and signed by the key "
           "it names; each matches its span (claims.decide, payments.pay) by span id digest and carries "
           "this run's trace id digest; each effect is 'confirmed' because its span did not end in ERROR "
-          f"(status {spans[0].status.status_code.name})")
+          f"({', '.join(sorted(statuses))})")
     print(f"ledger: {ledger}")
     return 0
 

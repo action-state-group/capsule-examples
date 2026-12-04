@@ -99,7 +99,8 @@ def main() -> int:
 
     # 4. The action's account: who acted, under what authority, what it did, what checked it.
     expected = run.claim["expected"]
-    got = {"decision": run.decision.decision, "reason": run.decision.reason, "payout": f"{run.decision.payout:.2f}"}
+    # The payout as the decision carries it, unrounded, compared as an exact string.
+    got = {"decision": run.decision.decision, "reason": run.decision.reason, "payout": str(run.decision.payout)}
     want = {"decision": expected["decision"], "reason": expected["reason"], "payout": expected["payout"]}
     composition = seal(
         who({"agent": DEVELOPER, "operator": OPERATOR}),

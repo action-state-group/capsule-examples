@@ -47,16 +47,14 @@ jobs:
           spec=$(sh .github/scripts/resolve-capsule-emit-main.sh)
           echo "spec=$spec" >> "$GITHUB_OUTPUT"
 
-  quickstart:
-    name: ${{ matrix.example }} on capsule-emit ${{ matrix.capsule-emit }} (Python ${{ matrix.python }})
-    needs: resolve
+  release:
+    name: ${{ matrix.example }} on the capsule-emit release (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
         example: [agent, N, "1", "2", "3"]
-        capsule-emit: [release, main]
         python: ["3.10", "3.13"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -66,7 +64,30 @@ jobs:
       - name: run ${{ matrix.example }}
         env:
           EXAMPLE: ${{ matrix.example }}
-          CAPSULE_EMIT_SPEC: ${{ matrix.capsule-emit == 'main' && needs.resolve.outputs.spec || '' }}
+        run: sh otel/run.sh "$EXAMPLE"
+
+  main:
+    name: ${{ matrix.example }} on capsule-emit main (Python ${{ matrix.python }})
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        example: [agent, N, "1", "2", "3"]
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python }}
+      - name: run ${{ matrix.example }}
+        env:
+          EXAMPLE: ${{ matrix.example }}
+          CAPSULE_EMIT_SPEC: ${{ needs.resolve.outputs.spec }}
         run: |
-          if [ -z "$CAPSULE_EMIT_SPEC" ]; then unset CAPSULE_EMIT_SPEC; fi
+          if [ -z "$CAPSULE_EMIT_SPEC" ]; then
+            echo "run on capsule-emit main: the resolve job gave no capsule-emit main commit" >&2
+            exit 1
+          fi
           sh otel/run.sh "$EXAMPLE"

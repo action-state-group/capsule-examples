@@ -36,13 +36,22 @@ service:
 ```
 
 Then seal the file. This one call is all it takes; the quickstart's other
-checks are specific to its three spans.
+checks are specific to its three spans. Save it as `seal_traces.py`:
 
 ```python
 from capsule_emit.otel import seal_otlp_file
 
 report = seal_otlp_file("traces.jsonl", operator="your-org", developer="your-agent@v1", ledger="./ledger")
 print(report.sealed, report.skipped_observation, report.failed)
+```
+
+Outside `run.sh`, capsule-emit follows your shell's witness settings: with
+`CAPSULE_WITNESS_URL` set, it sends signed checkpoints of the ledger (sizes
+and hashes, never record content) to that witness. To keep everything local
+while you try it:
+
+```sh
+CAPSULE_WITNESS=off python seal_traces.py
 ```
 
 ## What the run does
