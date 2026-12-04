@@ -7,7 +7,7 @@ agent decides claim C-1042 from the [claims dataset](../claims-dataset/)
 
 | Option | Run | What you add | What gets sealed |
 |---|---|---|---|
-| [N: native `seal()`](N-native/) | `sh otel/run.sh N` | `seal()` calls at the decision and the payment | the decision itself, the payment, and a who/can/did/audit composition, each tied to its span |
+| [N: native `seal()`](N-native/) | `sh otel/run.sh N` | `seal()` calls at the decision and the payment | the decision and the payment, each tied to its span, and a who/can/did/audit composition that cites the decision |
 | [1: span exporter](1-span-exporter/) | `sh otel/run.sh 1` | `CapsuleOTelSpanExporter` on the `TracerProvider` | one record per effect span, live |
 | [2: OTLP backfill](2-otlp-backfill/) | `sh otel/run.sh 2` | `seal_otlp_file` over a Collector `file` export | one backfilled record per effect span, after the fact |
 | [3: export digest](3-export-digest/) | `sh otel/run.sh 3` | one `seal()` of the export file's SHA-256 | the file's digest only |

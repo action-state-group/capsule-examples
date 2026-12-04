@@ -38,7 +38,7 @@ Once a reader has run the same checks:
   names. Which person or system holds that key is outside the record.
 - The file's bytes are the ones sealed: anyone holding the file and the record
   can recompute the SHA-256 and compare. This covers every span in the file,
-  including the reads the other options skip.
+  including the reads that options 1 and 2 skip.
 
 ## What it does not prove
 
