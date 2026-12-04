@@ -17,9 +17,9 @@ capsule-emit's source at one commit of `main`.
 sh otel/run.sh 4
 ```
 
-From the repository root, with Python 3.10 or later, git, Go (the module asks
-for Go 1.27.0 or later; an older Go downloads it), and network access to
-GitHub, PyPI and the Go module proxy. `run.sh` fetches capsule-emit's source
+From the repository root, with Python 3.10 or later, git, Go 1.27.0 or later
+(or Go 1.21 or later with Go's automatic toolchain download on, its default),
+and network access to GitHub, PyPI and the Go module proxy. `run.sh` fetches capsule-emit's source
 at the current commit of `main` (or the commit in `CAPSULE_EMIT_MAIN_SHA`),
 installs capsule-emit from it in a fresh virtual environment, and removes both
 afterwards. The code is [`quickstart.py`](quickstart.py); the Collector's
@@ -30,7 +30,11 @@ configuration is [`config.yaml`](config.yaml).
 1. Builds `otelcol-capsule` (a minimal Collector: an OTLP receiver and the
    `capsule` exporter) and the records verifier `capsule-verify-records` from
    capsule-emit's `go/otelcollector`, creates an Ed25519 signing key for the
-   Collector, and starts the Collector on a free loopback port.
+   Collector, and starts the Collector on a free loopback port. The signing
+   key is removed after the run; its public key stays with the records. OTLP
+   exporter settings from your shell (endpoints, headers, certificates) and
+   proxy settings are not used, so nothing of yours goes to this example's
+   Collector.
 2. Runs the agent with an OTLP/HTTP span exporter pointed at the Collector,
    then stops the Collector, which writes what it has queued and logs its
    totals. The run requires 1 sealed, 2 observed, and none invalid, failed or

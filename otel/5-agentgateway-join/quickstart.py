@@ -98,7 +98,7 @@ def main() -> int:
     provider.shutdown()
     require(run.payment is not None, "the agent paid the claim")
     print(f"1. agent ran: {run.decision.decision} {run.decision.claim_id} payout {run.decision.payout}; "
-          f"the payment went through the gateway as tools/call {TOOL}")
+          f"the payment went through the gateway (simulated: its two ExtMcp calls, in process) as tools/call {TOOL}")
 
     spans = memory.get_finished_spans()
     pay_span = next(s for s in spans if s.name == "payments.pay")
@@ -126,7 +126,7 @@ def main() -> int:
             f"the outcome record is chained to its plan: {chain}")
     pairing = outcome["model_attestation"]["compute_attestation"].get("ext.agentgateway.pairing")
     require(pairing == {"status": "paired"}, f"the pairing was unambiguous: {pairing}")
-    print("2. the gateway sealed a planned record and its chained outcome record; checked both: each is "
+    print("2. the ExtMcp service sealed a planned record and its chained outcome record; checked both: each is "
           "well formed, unchanged since sealing and signed by the key it names, and carries this run's "
           "trace id digest and the payments.pay span id digest")
 

@@ -49,17 +49,22 @@ capsule-emit's [agentgateway guide](https://github.com/action-state-group/capsul
    id digest; the outcome seals the tool's result by digest and is chained to
    the plan.
 3. Writes the agent's spans as OTLP/JSON Lines (the form a Collector `file`
-   exporter writes) and runs the join:
+   exporter writes) and runs the join over the ledger and that file, as you
+   would over your own:
 
    ```sh
    python -m capsule_emit.adapters.agentgateway_join \
-       --ledger <ledger> --traces claims-agent-traces.jsonl --json
+       --ledger ./capsule-ledger --traces traces.jsonl --json
    ```
 
    It requires exactly one row, for this call with its outcome folded in, in
    state `matched` with one earlier model call (`claims.decide`, a `chat`
    span), compared with the start of the span the record names (`basis:
-   span`) and with the trace context taken from the request headers.
+   span`) and with the trace context taken from the request headers. To run
+   the join yourself, install capsule-emit from the same source commit in a
+   virtual environment of your own (`run.sh` removes its own):
+   `pip install "capsule-emit[agentgateway] @ git+https://github.com/action-state-group/capsule-emit@<commit>#subdirectory=python"`,
+   with the commit `run.sh` printed.
 
 ## What the records prove
 
@@ -69,9 +74,11 @@ Once a reader has run the same checks:
   names. The signature proves the key named in the record signed that id,
   and nothing more until you pin the producer's key through a channel you
   already trust.
-- The `planned` record was sealed when the gateway showed the service the
-  call, before the tool ran; the outcome is chained to it only because the
-  pairing was unambiguous (`ext.agentgateway.pairing: paired`).
+- The `planned` record says the call was planned, and the outcome record is
+  chained to it, which the service does only when the pairing is unambiguous
+  (`ext.agentgateway.pairing: paired`). That the plan was sealed before the
+  tool ran is how the service works (and how this run calls it), not
+  something the records show.
 - Both carry the trace the agent propagated, as digests of its trace and span
   ids.
 - **A `matched` join row shows only that the provided export holds exactly

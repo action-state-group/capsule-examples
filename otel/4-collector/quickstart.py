@@ -30,6 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+import requests  # noqa: E402
 from agent import CLAIM_ID, make_provider, run_agent  # noqa: E402
 from checks import require, sha256_hex  # noqa: E402
 from cryptography.hazmat.primitives import serialization  # noqa: E402
@@ -55,12 +56,14 @@ def build(source: Path, out: Path) -> tuple[Path, Path]:
     return binaries[0], binaries[1]
 
 
-def write_keys(directory: Path) -> tuple[Path, Path]:
+def write_keys(private_dir: Path, public_dir: Path) -> tuple[Path, Path]:
     """A fresh Ed25519 signing key for the Collector (PEM PKCS #8, mode 0600)
-    and its public key (PEM), the one the verifier is told to trust."""
+    and its public key (PEM SubjectPublicKeyInfo), the one the verifier is
+    told to trust. The private key goes in *private_dir*, removed after the
+    run, so the directory kept with the records never holds it."""
     key = Ed25519PrivateKey.generate()
-    private = directory / "key.pem"
-    public = directory / "pub.pem"
+    private = private_dir / "key.pem"
+    public = public_dir / "pub.pem"
     private.write_bytes(key.private_bytes(
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))
     private.chmod(0o600)
@@ -69,10 +72,31 @@ def write_keys(directory: Path) -> tuple[Path, Path]:
     return private, public
 
 
+def direct_session() -> requests.Session:
+    """A requests session that ignores proxy and netrc settings from your shell."""
+    session = requests.Session()
+    session.trust_env = False
+    return session
+
+
 def free_port() -> int:
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         return s.getsockname()[1]
+
+
+def local_only() -> None:
+    """Keep the run on this machine and free of your own OTLP settings: drop
+    OTLP exporter settings from your shell (endpoints, headers that may hold
+    credentials, certificates), so nothing of yours is sent to the example's
+    plaintext loopback Collector."""
+    for name in list(os.environ):
+        if name.startswith(("OTEL_EXPORTER_OTLP_", "OTEL_PYTHON_EXPORTER_OTLP_")):
+            del os.environ[name]
+
+
+#: Opens loopback URLs directly, never through a proxy from your shell.
+DIRECT = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
 def wait_until_up(collector: subprocess.Popen, url: str) -> None:
@@ -81,7 +105,7 @@ def wait_until_up(collector: subprocess.Popen, url: str) -> None:
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline and collector.poll() is None:
         try:
-            urllib.request.urlopen(url, timeout=1)
+            DIRECT.open(url, timeout=1)
         except urllib.error.HTTPError:
             break  # the receiver answered (it accepts only POST)
         except OSError:
@@ -113,11 +137,13 @@ def totals(log: str) -> dict[str, int]:
 
 
 def main() -> int:
+    local_only()
     source = Path(os.environ["CAPSULE_EMIT_SOURCE"])
-    work = Path(tempfile.mkdtemp(prefix="capsule-4-"))
-    bin_dir = tempfile.TemporaryDirectory(prefix="capsule-4-bin-")  # about 100 MB, removed at exit
-    collector_bin, verifier_bin = build(source, Path(bin_dir.name))
-    key, pub = write_keys(work)
+    work = Path(tempfile.mkdtemp(prefix="capsule-4-"))  # kept: the records and the public key
+    # Removed at exit: the binaries (about 100 MB) and the private key.
+    scratch = tempfile.TemporaryDirectory(prefix="capsule-4-scratch-")
+    collector_bin, verifier_bin = build(source, Path(scratch.name))
+    key, pub = write_keys(Path(scratch.name), work)
     records_file = work / "records.jsonl"
     log = work / "collector.log"
     endpoint = f"127.0.0.1:{free_port()}"
@@ -133,7 +159,7 @@ def main() -> int:
             wait_until_up(collector, f"http://{endpoint}/v1/traces")
             memory = InMemorySpanExporter()  # only to check the records against the spans
             provider = make_provider(
-                SimpleSpanProcessor(OTLPSpanExporter(endpoint=f"http://{endpoint}/v1/traces")),
+                SimpleSpanProcessor(OTLPSpanExporter(endpoint=f"http://{endpoint}/v1/traces", session=direct_session())),
                 SimpleSpanProcessor(memory),
             )
             run = run_agent(provider.get_tracer("claims-agent"), CLAIM_ID)
@@ -178,7 +204,7 @@ def main() -> int:
     print("4. one record, for payments.pay (a write): claims.decide is a model call, an observation, and "
           "policy.lookup is a read, so neither is sealed. The record matches its span by trace and span id "
           "digest and says it came from the Collector (provenance \"collector\"), with no effect member")
-    print(f"records: {records_file}")
+    print(f"records: {records_file} (public key: {pub})")
     return 0
 
 
