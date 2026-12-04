@@ -55,8 +55,13 @@ Once a reader has run the same checks on a record:
 
 ## What it does not prove
 
-- **Not that the payment happened.** The record reports a span's end and its
-  status, from the span alone. Nothing asks the payments system.
+- **Not that the payment happened.** The record's `effect.status` is
+  `confirmed` for any span that did not end in `ERROR`, including `UNSET`,
+  which is what these spans end with. It comes from the span status alone,
+  and nothing asks the payments system.
+  [capsule-emit#545](https://github.com/action-state-group/capsule-emit/issues/545)
+  tracks bringing these records in line with the Collector's (option 4),
+  which carry no `effect` member.
 - **Not what was decided.** On `main` no record describes `claims.decide`. On
   the release its record shows only that a span labelled as a chat call ended
   in the trace. The decision, its payout and the tool the model chose are not in any

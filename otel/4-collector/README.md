@@ -80,6 +80,10 @@ Once a reader has run `capsule-verify-records` with the key they trust:
   response.
 - **Not what was decided.** `claims.decide` is a model call, an observation,
   and is not sealed. Option N seals the decision.
+- **Not that the span is what the application sent.** Sampling, and any
+  processor that runs before the `capsule` exporter in your pipeline, can
+  drop spans or change their attributes before the exporter sees them; the
+  record seals what the Collector had.
 - **Not that every span was sealed.** Spans that never reach the Collector
   are never sealed. A record that does not fit the exporter's queue is dropped
   and only counted, and there is no retry; this run checks the totals for

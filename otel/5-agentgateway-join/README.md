@@ -92,6 +92,9 @@ Once a reader has run the same checks:
   reference for review, never proof that a model call caused an effect. One
   trace can hold several model and tool calls, so a match groups calls in a
   trace; it does not pair one model call with one tool call.
+- **Not that the trace context is genuine.** The `traceparent` is whatever
+  the caller sent; nothing checks it, so any caller can put a call in any
+  trace, and the join groups by that claim.
 - **Not what was decided.** The join counts model calls; the decision, its
   payout and the reason are in no record here. Option N seals the decision.
 - **Not that the payment happened.** The outcome is the outcome at the
