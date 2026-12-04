@@ -35,7 +35,7 @@ original name with the copy's bytes, as step 4 does.
 Once a reader has run the same checks:
 
 - The record is unchanged since it was signed, by the holder of the key it
-  names.
+  names. Which person or system holds that key is outside the record.
 - The file's bytes are the ones sealed: anyone holding the file and the record
   can recompute the SHA-256 and compare. This covers every span in the file,
   including the reads the other options skip.

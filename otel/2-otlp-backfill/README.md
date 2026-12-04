@@ -45,13 +45,17 @@ report = seal_otlp_file("traces.jsonl", operator="your-org", developer="your-age
 print(report.sealed, report.skipped_observation, report.failed)
 ```
 
-Outside `run.sh`, capsule-emit follows your shell's witness settings: with
-`CAPSULE_WITNESS_URL` set, it sends signed checkpoints of the ledger (sizes
-and hashes, never record content) to that witness. To keep everything local
-while you try it:
+`run.sh` removes its virtual environment when it finishes, so install
+capsule-emit in one of your own to run this. Outside `run.sh`, capsule-emit
+follows your shell's witness settings: when witnessing is on and
+`CAPSULE_WITNESS_URL` names a witness, it can send that witness signed
+checkpoints of the ledger (sizes and hashes, never record content). To keep
+everything local while you try it:
 
 ```sh
-CAPSULE_WITNESS=off python seal_traces.py
+python3 -m venv .venv
+.venv/bin/python -m pip install "capsule-emit[otel]"
+CAPSULE_WITNESS=off .venv/bin/python seal_traces.py
 ```
 
 ## What the run does
@@ -73,7 +77,7 @@ CAPSULE_WITNESS=off python seal_traces.py
 Once a reader has run the same checks on a record:
 
 - The record is unchanged since it was signed, by the holder of the key it
-  names.
+  names. Which person or system holds that key is outside the record.
 - It says which file it came from: `import_batch` is the file's SHA-256, so
   anyone holding the file can recompute it and compare, the same check option
   3 makes, and can find the span it describes by its trace and span id digests.
