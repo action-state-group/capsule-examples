@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 # The claims dataset check, then the claims agent and every OpenTelemetry
-# quickstart, each against the latest capsule-emit release and against
-# capsule-emit main, resolved once per run so every job tests the same commit.
+# quickstart: N, 1, 2 and 3 against the latest capsule-emit release and
+# against capsule-emit main; 4 and 5, which no release has yet, from
+# capsule-emit main's source. Main is resolved once per run, so every job
+# tests the same commit.
 # .github/scripts/check-all.sh runs the same set locally.
 name: Examples
 
@@ -38,14 +40,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
+      sha: ${{ steps.main.outputs.sha }}
       spec: ${{ steps.main.outputs.spec }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - name: resolve capsule-emit main
         id: main
-        run: |
-          spec=$(sh .github/scripts/resolve-capsule-emit-main.sh)
-          echo "spec=$spec" >> "$GITHUB_OUTPUT"
+        run: sh .github/scripts/resolve-capsule-emit-main.sh >> "$GITHUB_OUTPUT"
 
   release:
     name: ${{ matrix.example }} on the capsule-emit release (Python ${{ matrix.python }})
@@ -88,6 +89,39 @@ jobs:
         run: |
           if [ -z "$CAPSULE_EMIT_SPEC" ]; then
             echo "run on capsule-emit main: the resolve job gave no capsule-emit main commit" >&2
+            exit 1
+          fi
+          sh otel/run.sh "$EXAMPLE"
+
+  main-source:
+    name: ${{ matrix.example }} on capsule-emit main source (Python ${{ matrix.python }})
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        example: ["4", "5"]
+        python: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: ${{ matrix.python }}
+      # Option 4 builds the Collector. A go.mod that needs a newer Go than
+      # this one gets it through Go's toolchain download.
+      - if: matrix.example == '4'
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version: stable
+          cache: false
+      - name: run ${{ matrix.example }}
+        env:
+          EXAMPLE: ${{ matrix.example }}
+          CAPSULE_EMIT_MAIN_SHA: ${{ needs.resolve.outputs.sha }}
+        run: |
+          if [ -z "$CAPSULE_EMIT_MAIN_SHA" ]; then
+            echo "run on capsule-emit main source: the resolve job gave no capsule-emit main commit" >&2
             exit 1
           fi
           sh otel/run.sh "$EXAMPLE"
