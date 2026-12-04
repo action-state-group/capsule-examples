@@ -4,8 +4,11 @@
 #   1. the claims dataset check and its self-test;
 #   2. the claims agent over every claim and every OpenTelemetry quickstart,
 #      on Python 3.10 and 3.13, against the latest capsule-emit release;
-#   3. the same against capsule-emit main, resolved once at the start.
-# Needs uv (https://docs.astral.sh/uv/) to find the two interpreters:
+#   3. the same against capsule-emit main, resolved once at the start;
+#   4. options 4 and 5, which only capsule-emit main has, from its source at
+#      that same commit.
+# Needs uv (https://docs.astral.sh/uv/) to find the two interpreters, git,
+# and Go for option 4:
 #   uv python install 3.10 3.13
 set -eu
 
@@ -22,7 +25,13 @@ done
 echo "== dataset"
 python3 .github/scripts/check_dataset.py --self-test
 
-spec=$(sh .github/scripts/resolve-capsule-emit-main.sh)
+resolved=$(sh .github/scripts/resolve-capsule-emit-main.sh)
+sha=$(printf '%s\n' "$resolved" | sed -n 's/^sha=//p')
+spec=$(printf '%s\n' "$resolved" | sed -n 's/^spec=//p')
+if [ -z "$sha" ] || [ -z "$spec" ]; then
+  echo "check-all: could not resolve capsule-emit main" >&2
+  exit 1
+fi
 for version in 3.10 3.13; do
   python=$(uv python find --no-project "$version")
   for option in agent N 1 2 3; do
@@ -30,6 +39,10 @@ for version in 3.10 3.13; do
     env -u CAPSULE_EMIT_SPEC PYTHON="$python" sh otel/run.sh "$option"
     echo "== $option on capsule-emit main ($python)"
     CAPSULE_EMIT_SPEC="$spec" PYTHON="$python" sh otel/run.sh "$option"
+  done
+  for option in 4 5; do
+    echo "== $option on capsule-emit main source ($python)"
+    env -u CAPSULE_EMIT_SPEC CAPSULE_EMIT_MAIN_SHA="$sha" PYTHON="$python" sh otel/run.sh "$option"
   done
 done
 echo "== all checks passed"

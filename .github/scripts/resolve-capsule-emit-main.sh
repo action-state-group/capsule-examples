@@ -1,8 +1,12 @@
 #!/bin/sh
 # SPDX-License-Identifier: Apache-2.0
-# Resolve capsule-emit main to a full commit SHA, report it on stderr, and
-# print the pip requirement that installs exactly that commit. Fails, naming
-# the step, when main cannot be resolved.
+# Resolve capsule-emit main to one full commit SHA, report it on stderr, and
+# print, from that one resolution, two lines in GITHUB_OUTPUT form:
+#
+#   sha=<the full SHA>             what options 4 and 5 fetch and build
+#   spec=<pip requirement>         what N, 1, 2 and 3 install on main
+#
+# Fails, naming the step, when main cannot be resolved.
 set -eu
 
 repo=https://github.com/action-state-group/capsule-emit
@@ -19,4 +23,5 @@ echo "capsule-emit main: $repo @ $sha" >&2
 if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
   echo "capsule-emit main: $repo @ \`$sha\`" >>"$GITHUB_STEP_SUMMARY"
 fi
-echo "capsule-emit[otel] @ git+$repo@$sha#subdirectory=python"
+echo "sha=$sha"
+echo "spec=capsule-emit[otel] @ git+$repo@$sha#subdirectory=python"
