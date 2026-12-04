@@ -19,7 +19,9 @@ and exits non-zero if any check fails. Each README says what its records
 prove and what they do not. N, 1, 2 and 3 install the latest capsule-emit
 release. 4 and 5 are not in a capsule-emit release yet: they install
 capsule-emit from its source at the current commit of `main`, and option 4
-needs Go to build the Collector.
+needs Go to build the Collector. Each run needs Python 3.10 or later; if
+`python3` is older (as on a Mac's built-in Python), name a newer one, for
+example `PYTHON=python3.12 sh otel/run.sh N`.
 
 Files shared by the quickstarts:
 

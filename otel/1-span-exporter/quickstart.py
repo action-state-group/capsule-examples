@@ -51,15 +51,16 @@ def main() -> int:
     for record in records:
         check_record(record, record["capsule_id"][:16])
         block = record["model_attestation"]["compute_attestation"][OTEL_BLOCK_KEY]
-        require(block["trace_id"] == sha256_hex(run.trace_id), "the record carries this run's trace id digest; each commits that its span did not end in error")
+        require(block["trace_id"] == sha256_hex(run.trace_id), "the record carries this run's trace id digest")
         span = by_span_digest.get(block["span_id"])
         require(span is not None, "the record's span id digest names a span of this run")
         sealed_spans.append(span.name)
         # The record commits whether the span ended in error, as the digest of
         # {"status": "ERROR"} or {"status": "OK"} (OK and UNSET both "OK").
-        status = "ERROR" if span.status.status_code.name == "ERROR" else "OK"
+        # This run's spans end with status UNSET.
+        require(span.status.status_code.name != "ERROR", f"{span.name} did not end in error")
         output_digest = record["model_attestation"]["compute_attestation"]["agent_output_digest"]
-        require(output_digest == json_digest({"status": status}), f"{span.name}: the record commits status {status}")
+        require(output_digest == json_digest({"status": "OK"}), f"{span.name}: the record commits status OK")
     require(sorted(sealed_spans) == expected, f"sealed spans {sealed_spans}, expected {expected}")
     print(f"3. checked {len(records)} record(s): each is well formed, unchanged since sealing and signed by "
           f"the key it names; each matches its span ({', '.join(expected)}) by span id digest and carries "

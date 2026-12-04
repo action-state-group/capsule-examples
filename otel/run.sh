@@ -42,6 +42,10 @@ export CAPSULE_WITNESS
 # Python's -O mode.
 unset OTEL_SDK_DISABLED OTEL_RESOURCE_ATTRIBUTES OTEL_SERVICE_NAME PYTHONOPTIMIZE
 python=${PYTHON:-python3}
+if ! "$python" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+  echo "run.sh: needs Python 3.10 or later; $python is $("$python" -V 2>&1). Set PYTHON to a newer one." >&2
+  exit 1
+fi
 work=$(mktemp -d "${TMPDIR:-/tmp}/capsule-examples.XXXXXX")
 trap 'rm -rf "$work"' EXIT
 trap 'exit 130' INT
