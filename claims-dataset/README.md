@@ -24,7 +24,7 @@ results.
 
 Every amount is a decimal string with two places, such as `"1250.00"`, never a
 JSON number. A float has no single canonical JSON form, so its digest is not
-reproducible; capsule-emit's
+reproducible. capsule-emit's
 `seal()` refuses floats; read amounts with `Decimal`.
 
 ## Decision rules
