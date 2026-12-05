@@ -90,7 +90,10 @@ Once a reader has run the same checks on a record:
   `action.verb` and `decision` as required, so both spans, which have no
   `decision`, carry partial references: each still finds its record, but
   neither is a conforming profile event. An app whose own guard returns a
-  verdict for the action passes it as `decision`. On the fallback path,
+  verdict for this action passes that verdict as
+  `stamp_capsule_reference(..., decision=...)`, as one of `ALLOW`, `DENY`,
+  `MODIFY`, `STEP_UP` or `DEFER` (any other value raises `ValueError`), and
+  then checks for it instead of its absence. On the fallback path,
   `aac.capsule_id` is only a lookup aid with a provisional name, not a profile
   event at all.
 - **Not what the model saw.** Only the digest of the sealed decision enters
