@@ -83,7 +83,10 @@ def check_reference(span: Any, record: dict[str, Any], action_verb: str, decisio
         return
     require(attrs.get(RECEIPT_DIGEST_ATTRIBUTE) == record["capsule_id"], f"{name}: the span names its record")
     require(attrs.get(ACTION_VERB_ATTRIBUTE) == action_verb, f"{name}: action.verb is {action_verb}")
-    require(attrs.get(DECISION_ATTRIBUTE) == decision, f"{name}: decision is {decision}")
+    if decision is None:
+        require(DECISION_ATTRIBUTE not in attrs, f"{name}: no decision")
+    else:
+        require(attrs.get(DECISION_ATTRIBUTE) == decision, f"{name}: decision is {decision}")
 
 
 def main() -> int:
@@ -163,8 +166,10 @@ def main() -> int:
     digest = verify_input_digest(decision_record, run.decision)
     require(digest.reason is VerifyReason.VERIFIED, f"the decision digest matches the decision: {digest}")
     spans = {span.name: span for span in memory.get_finished_spans()}
+    # The claim is the dataset's approve, which the profile calls ALLOW.
+    require(run.decision.decision == "approve", f"claim {CLAIM_ID} is approved")
     references = (
-        ("claims.decide", decision_record, "decide_claim", PROFILE_DECISION[run.decision.decision]),
+        ("claims.decide", decision_record, "decide_claim", "ALLOW"),
         ("payments.pay", payment_record, "pay_claim", None),
     )
     for name, record, action_verb, decision in references:

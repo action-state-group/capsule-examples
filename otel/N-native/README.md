@@ -35,8 +35,8 @@ records stay in the temporary ledger folder it prints.
 3. **The payment record.** Inside the open `payments.pay` span it seals the
    payment as a confirmed effect over the tool's response, with its own block,
    and points the span back to it with `receipt.digest` and `action.verb`
-   (`pay_claim`). The payment has no guard decision, so this span carries no
-   `decision`.
+   (`pay_claim`), or `aac.capsule_id` on the fallback path. The payment has no
+   guard decision, so this span carries no `decision`.
    The payments tool is a local stub: no money moves.
 4. **The action's account.** `seal(who(...), can(...), did(...), audit(...))`
    seals one composition record that cites four member records by digest: who
@@ -48,7 +48,8 @@ records stay in the temporary ledger folder it prints.
    content) and signed by the key it names; that the decision digest matches
    the decision; that the decision and payment records each carry the digest
    of their own span id and of the run's trace id, and each span names its
-   record, its action verb and, on the decision span, the decision; and that the
+   record, its action verb and, on the decision span, `ALLOW` (on the fallback
+   path, only `aac.capsule_id`); and that the
    composition's four members are all in the ledger. Any failed check stops
    the run with an error.
 
