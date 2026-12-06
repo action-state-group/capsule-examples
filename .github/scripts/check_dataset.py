@@ -5,6 +5,8 @@
 - It is labelled fictitious and Apache-2.0.
 - No JSON float token anywhere; every money value is a decimal string with
   two places.
+- Every policy has a fictitious policyholder (non-empty id and display name),
+  at least two policies share one policyholder id, and one id has one name.
 - Ids are non-empty and unique; every claim has an id, policy id, loss date,
   amount and expected decision, and every reference resolves.
 - The decision rules, applied here independently of the quickstarts' agent,
@@ -134,6 +136,26 @@ def check(data: Any) -> list[str]:
         for code in policy.get("exclusions", []):
             if code not in exclusions:
                 errors.append(f"policy {pid}: exclusion {code!r} is not in the exclusions table")
+    holder_ids: list[str] = []
+    names_by_id: dict[str, set[str]] = {}
+    for pid, policy in policies.items():
+        holder = policy.get("policyholder")
+        if not isinstance(holder, dict):
+            errors.append(f"policy {pid}: policyholder must be an object")
+            continue
+        for key in ("policyholder_id", "display_name"):
+            value = holder.get(key)
+            if not isinstance(value, str) or not value.strip():
+                errors.append(f"policy {pid}: policyholder {key} {value!r} is not a non-empty string")
+        if isinstance(holder.get("policyholder_id"), str) and holder["policyholder_id"]:
+            holder_ids.append(holder["policyholder_id"])
+            if isinstance(holder.get("display_name"), str):
+                names_by_id.setdefault(holder["policyholder_id"], set()).add(holder["display_name"])
+    for holder_id, names in sorted(names_by_id.items()):
+        if len(names) > 1:
+            errors.append(f"policyholder {holder_id}: display names differ across policies {sorted(names)}")
+    if not errors and len(holder_ids) == len(set(holder_ids)):
+        errors.append("policies: no policyholder holds two policies; grouping by policyholder must differ from grouping by policy")
     for prior in priors:
         where = f"prior claim {prior['claim_id']}"
         money(prior.get("amount"), f"{where} amount")
@@ -189,6 +211,14 @@ def self_test(text: str) -> list[str]:
     mutate("null claim id", lambda d, c: c.update(claim_id=None))
     mutate("repeated policy id", lambda d, c: d["policies"].append(copy.deepcopy(d["policies"][0])))
     mutate("not labelled fictitious", lambda d, c: d.update(fictitious=False))
+    mutate("policy without a policyholder", lambda d, c: d["policies"][1].pop("policyholder"))
+    mutate("policyholder that is not an object", lambda d, c: d["policies"][1].update(policyholder="PH-7001"))
+    mutate("empty policyholder id", lambda d, c: d["policies"][1]["policyholder"].update(policyholder_id=""))
+    mutate("blank policyholder display name", lambda d, c: d["policies"][1]["policyholder"].update(display_name=" "))
+    mutate("one policyholder id with two display names",
+           lambda d, c: d["policies"][2]["policyholder"].update(display_name="Someone Else (fictitious)"))
+    mutate("no policyholder with two policies",
+           lambda d, c: d["policies"][2]["policyholder"].update(policyholder_id="PH-7099"))
 
     wrong = [name for name, data in broken.items() if not check(data)]
     amount = f'"amount": "{claim["amount"]}"'
