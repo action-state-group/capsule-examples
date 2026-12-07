@@ -68,7 +68,7 @@ otel/.demo/venv/bin/capsule-emit ledger show otel/.demo/ledger <receipt.digest>
 (`pay_claim`), the effect (`confirmed`), the digests of the payment's input
 and of the payments tool's response, and the `org.agentactioncapsule.otel` block, whose `span_name` is
 `payments.pay` and whose `span_id` is the span you clicked (its
-`parent_span_id` is `claims.decide`). The heading's `#logged @ leaf 2` is the
+`parent_span_id` is the id of the `claims.decide` span). The heading's `#logged @ leaf 2` is the
 capsule's position in the ledger's log: it was the second entry written. The
 same works for `claims.decide`: its `receipt.digest` opens the decision
 capsule.
