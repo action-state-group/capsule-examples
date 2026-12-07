@@ -17,7 +17,7 @@ the decision is a fixed rule (no model), and the payment is a local stub with
 no money behind it. The agent is already instrumented with OpenTelemetry, so
 the run is a trace of three spans: `claims.decide`, `policy.lookup` (inside it)
 and `payments.pay`. At the two consequential actions, the decision and the
-payment, the agent also seals a capsule: a signed record of what happened.
+payment, the agent also seals a capsule: a signed record of the decision and of the payment call.
 
 ## 2. Run it
 
@@ -91,9 +91,10 @@ In Jaeger, paste it into the **Lookup by Trace ID** box in the top bar and press
 Enter: it opens the same trace you started from.
 
 capsule-emit digests trace and span ids by default (a capsule stores
-`SHA-256(trace_id)`, which Jaeger cannot search); this demo turns the ids on in
-clear for its capsules, a per-deployment opt-in made with
-`clear_trace_context=True`.
+`SHA-256(trace_id)`, which Jaeger cannot search); this demo turns the ids and the
+span name on in clear for its capsules, a per-deployment opt-in made with
+`clear_trace_context=True`, which fits only where the trace backend holds no
+end-user identity.
 
 ## 6. What the capsule proves, and what it does not
 
@@ -102,8 +103,8 @@ What the span alone does not give you, and the capsule does:
 - The sealed decision is exactly this decision with this payout: anyone holding
   the decision can recompute its digest and compare. The payment capsule commits
   to the tool's response the same way.
-- The record is signed by the key it names, and its id changes if any field
-  changes, so a later edit shows. The span carries no such check.
+- The record is signed, and its id changes if any field changes, so a later
+  edit shows. The span carries no such check.
 - The capsule does not depend on telemetry: it is made where the action runs,
   before any sampling or redaction, so what Jaeger keeps does not change it.
   Neither copies the other's content; the span only names its capsule.
@@ -116,8 +117,8 @@ What it does not show:
   here.
 - When it happened, beyond the signer's own clock: the demo keeps its
   checkpoints local, with no witness.
-- What the model saw, and that the payment really happened at the bank: the
-  payments tool here is a stub.
+- What a model saw, where an agent uses one, and that the payment really
+  happened at the bank: the payments tool here is a stub.
 
 ## 7. Reset and run again
 
