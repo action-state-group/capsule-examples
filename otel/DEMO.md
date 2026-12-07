@@ -5,9 +5,9 @@ audience having seen both lookups with real values: from a span in a trace
 viewer to the signed capsule that records the action, and from that capsule
 back to the trace.
 
-You need a Mac (or Linux) with Docker running and Python 3.10 or later. If
-`python3` is older, such as the Mac's built-in one, run every command below
-with `PYTHON=python3.12` in front of `sh otel/demo.sh`.
+You need a Mac (or Linux) with Docker running and Python 3.10 or later. The
+script uses the newest `python3.x` it finds; to choose one, put
+`PYTHON=python3.12` in front of `sh otel/demo.sh`.
 
 ## 1. The scenario
 
@@ -87,8 +87,8 @@ otel/.demo/venv/bin/capsule-emit ledger view otel/.demo/ledger
 Take any capsule id from the list (the one with `pay_claim:applied` is the
 payment), and open it with `ledger show` as before. In the
 `org.agentactioncapsule.otel` line, copy the `trace_id` (32 hex characters).
-In Jaeger, open **Search**, paste it into **Lookup by Trace ID** and press
-**Find**: it opens the same trace you started from.
+In Jaeger, paste it into the **Lookup by Trace ID** box in the top bar and press
+Enter: it opens the same trace you started from.
 
 capsule-emit digests trace and span ids by default (a capsule stores
 `SHA-256(trace_id)`, which Jaeger cannot search); this demo turns the ids on in

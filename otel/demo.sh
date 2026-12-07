@@ -64,9 +64,17 @@ if [ "$mode" = reset ]; then
   exit 0
 fi
 
-python=${PYTHON:-python3}
-if ! "$python" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
-  echo "demo: needs Python 3.10 or later; $python is $("$python" -V 2>&1). Set PYTHON to a newer one." >&2
+# Python 3.10 or later: $PYTHON when set, else the newest python3.x on the PATH
+# (a Mac's built-in python3 is 3.9).
+python=
+for candidate in ${PYTHON:-python3.14 python3.13 python3.12 python3.11 python3.10 python3}; do
+  if "$candidate" -c 'import sys; sys.exit(sys.version_info < (3, 10))' 2>/dev/null; then
+    python=$candidate
+    break
+  fi
+done
+if [ -z "$python" ]; then
+  echo "demo: needs Python 3.10 or later (${PYTHON:-python3} is $("${PYTHON:-python3}" -V 2>&1)). Install one, or set PYTHON to it." >&2
   exit 1
 fi
 if [ -z "$external" ] && ! docker info >/dev/null 2>&1; then
@@ -86,12 +94,15 @@ CAPSULE_WITNESS=off
 export CAPSULE_WITNESS
 
 mkdir -p "$state"
-if [ ! -x "$state/venv/bin/python" ]; then
+# .ready marks a finished install, so a run stopped with Ctrl-C halfway starts the venv over.
+if [ ! -f "$state/venv/.ready" ]; then
+  rm -rf "$state/venv"
   "$python" -m venv "$state/venv"
 fi
 spec=${CAPSULE_EMIT_SPEC:-capsule-emit[otel]}
 PYTHONWARNINGS=ignore "$state/venv/bin/python" -m pip install --quiet --disable-pip-version-check --no-warn-script-location --upgrade \
   "$spec" "pydantic>=2" opentelemetry-sdk opentelemetry-exporter-otlp-proto-http
+touch "$state/venv/.ready"
 ce="$state/venv/bin/capsule-emit"
 "$state/venv/bin/python" -c 'import importlib.metadata as m; print("capsule-emit", m.version("capsule-emit"))'
 
@@ -138,7 +149,7 @@ Next (from the repository root):
   Capsule to trace:
     $rel/venv/bin/capsule-emit ledger view $rel/ledger
     $rel/venv/bin/capsule-emit ledger show $rel/ledger <a capsule id from the list>
-    then paste its trace_id into the box on Jaeger's search page ("Lookup by Trace ID")
+    then paste its trace_id into the "Lookup by Trace ID" box in Jaeger's top bar
 
   Both lookups, checked by a script:  sh otel/demo.sh check
   Start over:                         sh otel/demo.sh reset
