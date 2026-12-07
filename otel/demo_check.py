@@ -69,8 +69,9 @@ def check_span_to_capsule(ledger: Path, ce: str, trace: dict[str, Any], swap: bo
         record = capsule_for(ledger, digest)
         block = record["model_attestation"]["compute_attestation"][OTEL_BLOCK_KEY]
         # What a presenter copies from the screen: the trace and span ids `ledger show` prints.
-        require(block["trace_id"] in shown.stdout and block["span_id"] in shown.stdout,
-                f"{name}: ledger show prints the capsule's trace_id and span_id")
+        otel_line = next((ln for ln in shown.stdout.splitlines() if OTEL_BLOCK_KEY in ln), "")
+        require(f"'trace_id': '{block['trace_id']}'" in otel_line and f"'span_id': '{block['span_id']}'" in otel_line,
+                f"{name}: ledger show prints the capsule's trace_id and span_id on its {OTEL_BLOCK_KEY} line")
         action = record["action_id"].split("/")[0]  # what `ledger show` prints as `action`
         require(action == verb, f"{name}: the capsule's action is {verb}, got {action}")
         require(block["span_id"] == spans[name]["spanID"], f"{name}: the capsule names this span's id")

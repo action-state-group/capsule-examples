@@ -74,7 +74,7 @@ otel/.demo/venv/bin/capsule-emit verify --store otel/.demo/ledger --require-sign
 in the demo ledger, the one you just opened included: each is well formed,
 its id is the digest of its content, and its signature verifies. With
 `--require-signature` an unsigned record fails. Expect `2/2 VALID`, then a
-summary by provenance.
+short summary.
 
 ## 5. Capsule to Jaeger
 

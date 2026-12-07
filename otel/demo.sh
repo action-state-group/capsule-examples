@@ -18,7 +18,7 @@ JAEGER_IMAGE=jaegertracing/all-in-one:1.76.0@sha256:ab6f1a1f0fb49ea08bcd19f6b84f
 LABEL=org.capsule-examples.demo=jaeger
 
 here=$(cd "$(dirname "$0")" && pwd)
-root=$(cd "$here/.." && pwd)
+root=$(cd "$here/.." && pwd -P)
 # One container name per checkout, so another clone's reset never removes this one's Jaeger.
 NAME=capsule-demo-jaeger-$(printf '%s' "$root" | cksum | cut -d' ' -f1)
 state=$here/.demo
@@ -50,7 +50,9 @@ remove_jaeger() {
 }
 
 if [ "$mode" = reset ]; then
-  if [ -z "$external" ] && command -v docker >/dev/null 2>&1; then
+  if [ -z "$external" ] && ! command -v docker >/dev/null 2>&1; then
+    echo "demo: docker is not installed, so there is no demo Jaeger container to remove"
+  elif [ -z "$external" ]; then
     if ! docker info >/dev/null 2>&1; then
       echo "demo: Docker is not running, so the Jaeger container cannot be checked or removed; start Docker and run reset again" >&2
       exit 1
