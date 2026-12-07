@@ -84,17 +84,19 @@ Now start from a capsule and find its trace. List the capsules:
 otel/.demo/venv/bin/capsule-emit ledger view otel/.demo/ledger
 ```
 
-Take any capsule id from the list (the one with `pay_claim:applied` is the
-payment), and open it with `ledger show` as before. In the
+Take any capsule id from the list (the row whose effect column reads
+`pay_claim:applied` is the payment; `ledger show` prints that same effect as
+`confirmed`), and open it with `ledger show` as before. In the
 `org.agentactioncapsule.otel` line, copy the `trace_id` (32 hex characters).
 In Jaeger, paste it into the **Lookup by Trace ID** box in the top bar and press
 Enter: it opens the same trace you started from.
 
-capsule-emit digests trace and span ids by default (a capsule stores
-`SHA-256(trace_id)`, which Jaeger cannot search); this demo turns the ids and the
-span name on in clear for its capsules, a per-deployment opt-in made with
-`clear_trace_context=True`, which fits only where the trace backend holds no
-end-user identity.
+capsule-emit digests trace and span ids by default: a capsule stores
+`SHA-256(trace_id)`, which Jaeger cannot search. This demo stores the ids and
+the span name in clear, a per-deployment opt-in made with
+`clear_trace_context=True`. Turn it on only where everyone who will receive the
+capsules may also look up those traces, or where the traces hold no end-user
+data.
 
 ## 6. What the capsule proves, and what it does not
 
@@ -103,11 +105,12 @@ What the span alone does not give you, and the capsule does:
 - The sealed decision is exactly this decision with this payout: anyone holding
   the decision can recompute its digest and compare. The payment capsule commits
   to the tool's response the same way.
-- The record is signed, and its id changes if any field changes, so a later
-  edit shows. The span carries no such check.
+- The record is signed, and its id is the digest of its content, so an edit by
+  anyone without the signing key shows. The span carries no such check.
 - The capsule does not depend on telemetry: it is made where the action runs,
   before any sampling or redaction, so what Jaeger keeps does not change it.
-  Neither copies the other's content; the span only names its capsule.
+  Each names the other and copies none of its content: the span carries the
+  capsule's id, and the capsule carries the span's ids.
 
 What it does not show:
 
@@ -115,6 +118,9 @@ What it does not show:
   in either capsule says one led to the other.
 - An outside authority. Who may approve and pay is the agent's own statement
   here.
+- That the signer did not later replace a record with a new, validly signed
+  one: with local checkpoints and no witness, only the signer's own ledger
+  holds the first version.
 - When it happened, beyond the signer's own clock: the demo keeps its
   checkpoints local, with no witness.
 - What a model saw, where an agent uses one, and that the payment really
