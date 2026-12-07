@@ -106,7 +106,8 @@ def main() -> int:
         stamp(span, capsule.capsule_id, "pay_claim")
         sealed["pay_claim"] = capsule.capsule_id
 
-    run = run_agent(tracer, CLAIM_ID, on_decide=on_decide, on_pay=on_pay)
+    # No model decides here, so the demo's decision span is not tagged as a model call.
+    run = run_agent(tracer, CLAIM_ID, on_decide=on_decide, on_pay=on_pay, decide_attributes={})
     provider.shutdown()  # flushes the batch to Jaeger
     require(set(sealed) == {"decide_claim", "pay_claim"}, "the agent decided and paid")
     records = {r["capsule_id"]: r for r in read_ledger(ledger)}

@@ -15,8 +15,8 @@ A claims agent decides claim C-1042 and pays it: it approves the claim, the
 payout is 1250.00 USD, and it calls a payments tool. Everything is fictitious,
 the decision is a fixed rule (no model), and the payment is a local stub with
 no money behind it. The agent is already instrumented with OpenTelemetry, so
-the run is a trace of three spans: `claims.decide`, `policy.lookup` (inside it)
-and `payments.pay`. At the two consequential actions, the decision and the
+the run is a trace of three spans: `claims.decide`, with `policy.lookup` and
+`payments.pay` nested inside it. At the two consequential actions, the decision and the
 payment, the agent also seals a capsule: a signed record of the decision and of the payment call.
 
 ## 2. Run it
@@ -30,13 +30,14 @@ sh otel/demo.sh
 It starts Jaeger in Docker (the all-in-one image, by digest), installs the
 latest capsule-emit release into `otel/.demo/`, runs the agent once, and prints
 the Jaeger URL and the commands for the next steps. The first run takes a
-minute or two. Leave the terminal open: the next steps use its commands.
+minute or two: Docker first downloads the Jaeger image and prints
+`Unable to find image ... locally` and its download progress, which is expected. Leave the terminal open: the next steps use its commands.
 
 ## 3. Open the trace in Jaeger
 
 Open <http://127.0.0.1:16686/search?service=claims-agent>, press **Find
-Traces**, and open the one trace. Point at the three spans: `claims.decide`
-with `policy.lookup` inside it, and `payments.pay`.
+Traces**, and open the one trace. Point at the three spans: `claims.decide`,
+with `policy.lookup` and `payments.pay` nested inside it.
 
 This is what the agent's telemetry shows: names, timing, who called whom. It
 does not say who is accountable, and it is the operator's to sample, redact
@@ -66,8 +67,11 @@ otel/.demo/venv/bin/capsule-emit ledger show otel/.demo/ledger <receipt.digest>
 `ledger show` prints the capsule whose id you pasted: the action
 (`pay_claim`), the effect (`confirmed`), the digests of the payment's input
 and of the payments tool's response, and the `org.agentactioncapsule.otel` block, whose `span_name` is
-`payments.pay` and whose `span_id` is the span you clicked. The same works
-for `claims.decide`: its `receipt.digest` opens the decision capsule.
+`payments.pay` and whose `span_id` is the span you clicked (its
+`parent_span_id` is `claims.decide`). The heading's `#logged @ leaf 2` is the
+capsule's position in the ledger's log: it was the second entry written. The
+same works for `claims.decide`: its `receipt.digest` opens the decision
+capsule.
 
 The same run's `ledger show` output, for the `receipt.digest` above:
 
@@ -80,10 +84,12 @@ otel/.demo/venv/bin/capsule-emit verify --store otel/.demo/ledger --require-sign
 ```
 
 `verify` takes a whole ledger, not one capsule, so this checks every capsule
-in the demo ledger, the one you just opened included: each is well formed,
-its id is the digest of its content, and its signature verifies. With
-`--require-signature` an unsigned record fails. Expect `2/2 VALID`, then a
-short summary.
+in the demo ledger: each is well formed, its id is the digest of its content,
+and its signature verifies. With `--require-signature` an unsigned record
+fails. It prints one `VALID` line per capsule, without ids, then `2/2 VALID`;
+the capsule you opened is one of the two. In those lines, `contemporaneous`
+means the record is not marked as added after the fact, and `provenance not
+declared` means the record names no capture component.
 
 ## 5. Capsule to Jaeger
 
@@ -95,7 +101,9 @@ otel/.demo/venv/bin/capsule-emit ledger view otel/.demo/ledger
 
 Take any capsule id from the list (the row whose effect column reads
 `pay_claim:applied` is the payment; `ledger show` prints that same effect as
-`confirmed`), and open it with `ledger show` as before. In the
+`confirmed`. The row with an empty effect column is the decision: the list
+shows no action name, and `ledger show` on it prints `action decide_claim`),
+and open it with `ledger show` as before. In the
 `org.agentactioncapsule.otel` line, copy the `trace_id` (32 hex characters).
 In Jaeger, paste it into the **Lookup by Trace ID** box in the top bar and press
 Enter: it opens the same trace you started from.
@@ -115,9 +123,12 @@ data.
 
 What the span alone does not give you, and the capsule does:
 
-- The sealed decision is exactly this decision with this payout: anyone holding
-  the decision can recompute its digest and compare. The payment capsule commits
-  to the tool's response the same way.
+- The capsule commits to what went in and out by digest: the decision
+  capsule's `agent_input_digest` is the digest of the decision and its payout,
+  and the payment capsule's `agent_output_digest` is the digest of the payments
+  tool's response, as `ledger show` prints them. Someone holding the decision or
+  the response can recompute its digest and compare; this demo does not run
+  that step.
 - The record is signed, and its id is the digest of its content, so an edit by
   anyone without the signing key shows. The span carries no such check.
 - The capsule does not depend on telemetry: it is made where the action runs,
