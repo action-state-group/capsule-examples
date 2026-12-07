@@ -6,9 +6,11 @@
 #      on Python 3.10 and 3.13, against the latest capsule-emit release;
 #   3. the same against capsule-emit main, resolved once at the start;
 #   4. options 4 and 5, which only capsule-emit main has, from its source at
-#      that same commit.
+#      that same commit;
+#   5. the OpenTelemetry demo, on the release and on main: it starts its own
+#      Jaeger container, checks both lookups, and resets.
 # Needs uv (https://docs.astral.sh/uv/) to find the two interpreters, git,
-# and Go for option 4:
+# Go for option 4, and Docker for the demo:
 #   uv python install 3.10 3.13
 set -eu
 
@@ -45,4 +47,17 @@ for version in 3.10 3.13; do
     env -u CAPSULE_EMIT_SPEC CAPSULE_EMIT_MAIN_SHA="$sha" PYTHON="$python" sh otel/run.sh "$option"
   done
 done
+for source in release main; do
+  echo "== otel demo on capsule-emit $source"
+  if [ "$source" = main ]; then
+    export CAPSULE_EMIT_SPEC="$spec"
+  else
+    unset CAPSULE_EMIT_SPEC
+  fi
+  sh otel/demo.sh reset
+  sh otel/demo.sh
+  sh otel/demo.sh check
+  sh otel/demo.sh reset
+done
+unset CAPSULE_EMIT_SPEC
 echo "== all checks passed"

@@ -1,0 +1,148 @@
+# Demo: from a span to its capsule and back
+
+A runbook to read top to bottom. It takes about ten minutes and ends with the
+audience having seen both lookups with real values: from a span in a trace
+viewer to the signed capsule that records the action, and from that capsule
+back to the trace.
+
+You need a Mac (or Linux) with Docker running and Python 3.10 or later. If
+`python3` is older, such as the Mac's built-in one, run every command below
+with `PYTHON=python3.12` in front of `sh otel/demo.sh`.
+
+## 1. The scenario
+
+A claims agent decides claim C-1042 and pays it: it approves the claim, the
+payout is 1250.00 USD, and it calls a payments tool. Everything is fictitious,
+the decision is a fixed rule (no model), and the payment is a local stub with
+no money behind it. The agent is already instrumented with OpenTelemetry, so
+the run is a trace of three spans: `claims.decide`, `policy.lookup` (inside it)
+and `payments.pay`. At the two consequential actions, the decision and the
+payment, the agent also seals a capsule: a signed record of what happened.
+
+## 2. Run it
+
+From a clone of this repository, in the repository root:
+
+```sh
+sh otel/demo.sh
+```
+
+It starts Jaeger in Docker (the all-in-one image, by digest), installs the
+latest capsule-emit release into `otel/.demo/`, runs the agent once, and prints
+the Jaeger URL and the commands for the next steps. The first run takes a
+minute or two. Leave the terminal open: the next steps use its commands.
+
+## 3. Open the trace in Jaeger
+
+Open <http://127.0.0.1:16686/search?service=claims-agent>, press **Find
+Traces**, and open the one trace. Point at the three spans: `claims.decide`
+with `policy.lookup` inside it, and `payments.pay`.
+
+This is what the agent's telemetry shows: names, timing, who called whom. It
+does not say who is accountable, and it is the operator's to sample, redact
+or change.
+
+## 4. Jaeger to capsule
+
+Click `payments.pay`, then **Tags**. Two tags came from capsule-emit's
+`stamp_capsule_reference`:
+
+- `action.verb`: `pay_claim`
+- `receipt.digest`: a 64-character hex string. It is the id of the capsule
+  that records this payment.
+
+Select the whole `receipt.digest` value and copy it. In the terminal, open that
+capsule (the command is printed by the demo, with this placeholder):
+
+```sh
+otel/.demo/venv/bin/capsule-emit ledger show otel/.demo/ledger <receipt.digest>
+```
+
+`ledger show` prints the capsule whose id you pasted: the action
+(`pay_claim`), the effect (`confirmed`), the digests of what went in and came
+out, and the `org.agentactioncapsule.otel` block, whose `span_name` is
+`payments.pay` and whose `span_id` is the span you clicked. The same works
+for `claims.decide`: its `receipt.digest` opens the decision capsule.
+
+Then verify:
+
+```sh
+otel/.demo/venv/bin/capsule-emit verify --store otel/.demo/ledger --require-signature
+```
+
+`verify` takes a whole ledger, not one capsule, so this checks every capsule
+in the demo ledger, the one you just opened included: each is well formed,
+its id is the digest of its content, and its signature verifies. With
+`--require-signature` an unsigned record fails. It ends `2/2 VALID`.
+
+## 5. Capsule to Jaeger
+
+Now start from a capsule and find its trace. List the capsules:
+
+```sh
+otel/.demo/venv/bin/capsule-emit ledger view otel/.demo/ledger
+```
+
+Take any capsule id from the list (the one with `pay_claim:applied` is the
+payment), and open it with `ledger show` as before. In the
+`org.agentactioncapsule.otel` line, copy the `trace_id` (32 hex characters).
+In Jaeger, open **Search**, paste it into **Lookup by Trace ID** and press
+**Find**: it opens the same trace you started from.
+
+capsule-emit digests trace and span ids by default (a capsule stores
+`SHA-256(trace_id)`, which Jaeger cannot search); this demo turns the ids on in
+clear for its capsules, a per-deployment opt-in made with
+`clear_trace_context=True`.
+
+## 6. What the capsule proves, and what it does not
+
+What the span alone does not give you, and the capsule does:
+
+- The sealed decision is exactly this decision with this payout: anyone holding
+  the decision can recompute its digest and compare. The payment capsule commits
+  to the tool's response the same way.
+- The record is signed by the key it names, and its id changes if any field
+  changes, so a later edit shows. The span carries no such check.
+- The capsule does not depend on telemetry: it is made where the action runs,
+  before any sampling or redaction, so what Jaeger keeps does not change it.
+  Neither copies the other's content; the span only names its capsule.
+
+What it does not show:
+
+- That the decision caused the payment. The shared trace groups them; nothing
+  in either capsule says one led to the other.
+- An outside authority. Who may approve and pay is the agent's own statement
+  here.
+- When it happened, beyond the signer's own clock: the demo keeps its
+  checkpoints local, with no witness.
+- What the model saw, and that the payment really happened at the bank: the
+  payments tool here is a stub.
+
+## 7. Reset and run again
+
+```sh
+sh otel/demo.sh reset
+sh otel/demo.sh
+```
+
+`reset` removes the Jaeger container and `otel/.demo/`. Every run starts a
+fresh Jaeger and a fresh ledger, so the trace you see is the run you just made.
+Stopping the demo with Ctrl-C and running it again is safe for the same
+reason.
+
+To check both lookups with a script instead of by eye, run
+`sh otel/demo.sh check`. It reads the span from Jaeger's API and the capsules
+from the ledger, resolves each span's `receipt.digest` to its own capsule, finds
+the trace from the trace id in each capsule, and runs the `verify` above. CI runs
+the same on every change.
+
+## Notes for the presenter
+
+- Jaeger is on `127.0.0.1` only. No data leaves your machine: capsule-emit's
+  witness is off for the demo, and spans go only to the Jaeger the script
+  starts, whatever `OTEL_*` variables your shell sets.
+- If port 16686 or 4318 is busy, stop what holds it; the demo does not touch
+  containers it did not start.
+- This page is the whole story. The other folders under `otel/` are the five
+  ways to add capsules to an agent that already uses OpenTelemetry; the
+  [README](README.md) compares them.
