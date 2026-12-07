@@ -42,6 +42,11 @@ This is what the agent's telemetry shows: names, timing, who called whom. It
 does not say who is accountable, and it is the operator's to sample, redact
 or change.
 
+What you should see after clicking `payments.pay` and opening **Tags** (from
+one run; your ids will differ):
+
+![Jaeger: the payments.pay span with its receipt.digest tag](demo-screenshots/jaeger-span.png)
+
 ## 4. Jaeger to capsule
 
 Click `payments.pay`, then **Tags**. Two tags came from capsule-emit's
@@ -63,6 +68,10 @@ otel/.demo/venv/bin/capsule-emit ledger show otel/.demo/ledger <receipt.digest>
 and of the payments tool's response, and the `org.agentactioncapsule.otel` block, whose `span_name` is
 `payments.pay` and whose `span_id` is the span you clicked. The same works
 for `claims.decide`: its `receipt.digest` opens the decision capsule.
+
+The same run's `ledger show` output, for the `receipt.digest` above:
+
+![ledger show output for that capsule](demo-screenshots/ledger-show.png)
 
 Then verify:
 
@@ -90,6 +99,10 @@ Take any capsule id from the list (the row whose effect column reads
 `org.agentactioncapsule.otel` line, copy the `trace_id` (32 hex characters).
 In Jaeger, paste it into the **Lookup by Trace ID** box in the top bar and press
 Enter: it opens the same trace you started from.
+
+That capsule's `trace_id` in the box, in the same run:
+
+![Jaeger: the trace found from the capsule's trace_id](demo-screenshots/jaeger-from-capsule.png)
 
 capsule-emit digests trace and span ids by default: a capsule stores
 `SHA-256(trace_id)`, which Jaeger cannot search. This demo stores the ids and
