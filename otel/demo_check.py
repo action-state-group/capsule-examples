@@ -67,9 +67,12 @@ def check_span_to_capsule(ledger: Path, ce: str, trace: dict[str, Any], swap: bo
         shown = subprocess.run([ce, "ledger", "show", str(ledger), digest], capture_output=True, text=True)
         require(shown.returncode == 0 and digest in shown.stdout, f"{name}: ledger show {digest[:16]} opens the capsule")
         record = capsule_for(ledger, digest)
+        block = record["model_attestation"]["compute_attestation"][OTEL_BLOCK_KEY]
+        # What a presenter copies from the screen: the trace and span ids `ledger show` prints.
+        require(block["trace_id"] in shown.stdout and block["span_id"] in shown.stdout,
+                f"{name}: ledger show prints the capsule's trace_id and span_id")
         action = record["action_id"].split("/")[0]  # what `ledger show` prints as `action`
         require(action == verb, f"{name}: the capsule's action is {verb}, got {action}")
-        block = record["model_attestation"]["compute_attestation"][OTEL_BLOCK_KEY]
         require(block["span_id"] == spans[name]["spanID"], f"{name}: the capsule names this span's id")
         require(tags(spans[name])["action.verb"] == verb, f"{name}: action.verb is {verb}")
         found[name] = record
@@ -105,7 +108,8 @@ def main(argv: list[str]) -> int:
         block = record["model_attestation"]["compute_attestation"][OTEL_BLOCK_KEY]
         back = get(f"{jaeger}/api/traces/{urllib.parse.quote(block['trace_id'])}")
         require(len(back) == 1 and back[0]["traceID"] == trace["traceID"], f"{name}: the capsule's trace id finds the same trace")
-        require(len(back[0]["spans"]) == len(trace["spans"]), f"{name}: the same spans")
+        ids = lambda t: {s["spanID"] for s in t["spans"]}  # noqa: E731
+        require(ids(back[0]) == ids(trace), f"{name}: the same spans")
     print("capsule to trace: ok  (the trace id in each capsule returns the same trace from Jaeger)")
 
     verified = subprocess.run([ce, "verify", "--store", str(ledger), "--require-signature"], capture_output=True, text=True)

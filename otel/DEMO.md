@@ -59,8 +59,8 @@ otel/.demo/venv/bin/capsule-emit ledger show otel/.demo/ledger <receipt.digest>
 ```
 
 `ledger show` prints the capsule whose id you pasted: the action
-(`pay_claim`), the effect (`confirmed`), the digests of what went in and came
-out, and the `org.agentactioncapsule.otel` block, whose `span_name` is
+(`pay_claim`), the effect (`confirmed`), the digests of the payment's input
+and of the payments tool's response, and the `org.agentactioncapsule.otel` block, whose `span_name` is
 `payments.pay` and whose `span_id` is the span you clicked. The same works
 for `claims.decide`: its `receipt.digest` opens the decision capsule.
 
@@ -73,7 +73,8 @@ otel/.demo/venv/bin/capsule-emit verify --store otel/.demo/ledger --require-sign
 `verify` takes a whole ledger, not one capsule, so this checks every capsule
 in the demo ledger, the one you just opened included: each is well formed,
 its id is the digest of its content, and its signature verifies. With
-`--require-signature` an unsigned record fails. It ends `2/2 VALID`.
+`--require-signature` an unsigned record fails. Expect `2/2 VALID`, then a
+summary by provenance.
 
 ## 5. Capsule to Jaeger
 
@@ -138,9 +139,9 @@ the same on every change.
 
 ## Notes for the presenter
 
-- Jaeger is on `127.0.0.1` only. No data leaves your machine: capsule-emit's
-  witness is off for the demo, and spans go only to the Jaeger the script
-  starts, whatever `OTEL_*` variables your shell sets.
+- Jaeger is on `127.0.0.1` only. The script turns capsule-emit's witness off,
+  ignores any `OTEL_*` variables in your shell, sends spans to the Jaeger it
+  starts, and keeps `127.0.0.1` out of any proxy your shell sets.
 - If port 16686 or 4318 is busy, stop what holds it; the demo does not touch
   containers it did not start.
 - This page is the whole story. The other folders under `otel/` are the five

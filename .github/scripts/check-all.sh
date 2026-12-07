@@ -47,17 +47,22 @@ for version in 3.10 3.13; do
     env -u CAPSULE_EMIT_SPEC CAPSULE_EMIT_MAIN_SHA="$sha" PYTHON="$python" sh otel/run.sh "$option"
   done
 done
+# The demo starts its own Jaeger; a DEMO_JAEGER_URL from your shell would skip
+# that, and a failed check must not leave the container on its ports.
+unset DEMO_JAEGER_URL DEMO_OTLP_ENDPOINT
 for source in release main; do
   echo "== otel demo on capsule-emit $source"
   if [ "$source" = main ]; then
-    export CAPSULE_EMIT_SPEC="$spec"
+    CAPSULE_EMIT_SPEC="$spec"
   else
     unset CAPSULE_EMIT_SPEC
   fi
+  export CAPSULE_EMIT_SPEC
   sh otel/demo.sh reset
-  sh otel/demo.sh
-  sh otel/demo.sh check
+  status=0
+  { sh otel/demo.sh && sh otel/demo.sh check; } || status=$?
   sh otel/demo.sh reset
+  [ "$status" -eq 0 ] || exit "$status"
 done
 unset CAPSULE_EMIT_SPEC
 echo "== all checks passed"

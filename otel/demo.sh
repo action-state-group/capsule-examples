@@ -15,11 +15,12 @@ set -eu
 
 # Jaeger all-in-one, by the digest of its multi-arch image index (1.76.0).
 JAEGER_IMAGE=jaegertracing/all-in-one:1.76.0@sha256:ab6f1a1f0fb49ea08bcd19f6b84f6081d0d44b364b6de148e1798eb5816bacac
-NAME=capsule-demo-jaeger
 LABEL=org.capsule-examples.demo=jaeger
 
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/.." && pwd)
+# One container name per checkout, so another clone's reset never removes this one's Jaeger.
+NAME=capsule-demo-jaeger-$(printf '%s' "$root" | cksum | cut -d' ' -f1)
 state=$here/.demo
 ledger=$state/ledger
 mode=${1:-run}
@@ -49,8 +50,12 @@ remove_jaeger() {
 }
 
 if [ "$mode" = reset ]; then
-  if [ -z "$external" ]; then
-    command -v docker >/dev/null 2>&1 && remove_jaeger
+  if [ -z "$external" ] && command -v docker >/dev/null 2>&1; then
+    if ! docker info >/dev/null 2>&1; then
+      echo "demo: Docker is not running, so the Jaeger container cannot be checked or removed; start Docker and run reset again" >&2
+      exit 1
+    fi
+    remove_jaeger
   fi
   rm -rf "$state"
   echo "reset: Jaeger container and $state removed"
@@ -71,6 +76,10 @@ fi
 # change what the demo shows.
 for var in $(env | sed -n 's/^\(OTEL_[A-Za-z0-9_]*\)=.*/\1/p'); do unset "$var"; done
 unset PYTHONOPTIMIZE
+# Spans and queries go to Jaeger on this machine, never through a proxy from your shell.
+NO_PROXY=127.0.0.1,localhost
+no_proxy=$NO_PROXY
+export NO_PROXY no_proxy
 CAPSULE_WITNESS=off
 export CAPSULE_WITNESS
 
