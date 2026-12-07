@@ -111,7 +111,7 @@ export DEMO_LEDGER DEMO_OTLP_ENDPOINT DEMO_JAEGER_URL
 
 if [ "$mode" = check ]; then
   [ -d "$ledger" ] || { echo "demo: no demo ledger yet; run: sh otel/demo.sh" >&2; exit 1; }
-  exec"$state/venv/bin/python" "$here/demo_check.py" "$ledger" "$DEMO_JAEGER_URL" "$ce"
+  exec "$state/venv/bin/python" "$here/demo_check.py" "$ledger" "$DEMO_JAEGER_URL" "$ce"
 fi
 
 # mode = run: a fresh Jaeger and a fresh ledger, so Jaeger shows one trace and
