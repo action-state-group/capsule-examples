@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-# The claims dataset check, then the claims agent and the OpenTelemetry
+# The claims dataset check, the claims agent and the OpenTelemetry
 # quickstarts: N, 1, 2 and 3 against the latest capsule-emit release and
 # against capsule-emit main, in one job per Python version and source; 4 and 5,
 # which no release has yet, from capsule-emit main's source. Main is resolved
-# once per run, so every job tests the same commit.
+# once per run, so every job that uses main tests the same commit.
 # The demo job runs otel/demo.sh against a Jaeger service container and checks
 # both lookups (span to capsule, capsule to trace) from Jaeger's query API and
 # the ledger, on the capsule-emit release and on main.
