@@ -102,7 +102,7 @@ jobs:
   release-examples:
     name: examples on the capsule-emit release (Python ${{ matrix.python }})
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
@@ -115,25 +115,30 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: run agent
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        timeout-minutes: 15
         run: sh otel/run.sh agent
       - name: run N
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        timeout-minutes: 15
         run: sh otel/run.sh N
       - name: run 1
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        timeout-minutes: 15
         run: sh otel/run.sh 1
       - name: run 2
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        timeout-minutes: 15
         run: sh otel/run.sh 2
       - name: run 3
         if: ${{ !cancelled() && steps.python.outcome == 'success' }}
+        timeout-minutes: 15
         run: sh otel/run.sh 3
 
   main-examples:
     name: examples on capsule-emit main (Python ${{ matrix.python }})
     needs: resolve
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 80
     strategy:
       fail-fast: false
       matrix:
@@ -146,46 +151,34 @@ jobs:
         uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
         with:
           python-version: ${{ matrix.python }}
+      # Without a commit the examples would run on the release instead.
+      - id: spec
+        name: check the capsule-emit main commit
+        run: |
+          if [ -z "$CAPSULE_EMIT_SPEC" ]; then
+            echo "run on capsule-emit main: the resolve job gave no capsule-emit main commit" >&2
+            exit 1
+          fi
       - name: run agent
-        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
-        run: |
-          if [ -z "$CAPSULE_EMIT_SPEC" ]; then
-            echo "run on capsule-emit main: the resolve job gave no capsule-emit main commit" >&2
-            exit 1
-          fi
-          sh otel/run.sh agent
+        if: ${{ !cancelled() && steps.spec.outcome == 'success' }}
+        timeout-minutes: 15
+        run: sh otel/run.sh agent
       - name: run N
-        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
-        run: |
-          if [ -z "$CAPSULE_EMIT_SPEC" ]; then
-            echo "run on capsule-emit main: the resolve job gave no capsule-emit main commit" >&2
-            exit 1
-          fi
-          sh otel/run.sh N
+        if: ${{ !cancelled() && steps.spec.outcome == 'success' }}
+        timeout-minutes: 15
+        run: sh otel/run.sh N
       - name: run 1
-        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
-        run: |
-          if [ -z "$CAPSULE_EMIT_SPEC" ]; then
-            echo "run on capsule-emit main: the resolve job gave no capsule-emit main commit" >&2
-            exit 1
-          fi
-          sh otel/run.sh 1
+        if: ${{ !cancelled() && steps.spec.outcome == 'success' }}
+        timeout-minutes: 15
+        run: sh otel/run.sh 1
       - name: run 2
-        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
-        run: |
-          if [ -z "$CAPSULE_EMIT_SPEC" ]; then
-            echo "run on capsule-emit main: the resolve job gave no capsule-emit main commit" >&2
-            exit 1
-          fi
-          sh otel/run.sh 2
+        if: ${{ !cancelled() && steps.spec.outcome == 'success' }}
+        timeout-minutes: 15
+        run: sh otel/run.sh 2
       - name: run 3
-        if: ${{ !cancelled() && steps.python.outcome == 'success' }}
-        run: |
-          if [ -z "$CAPSULE_EMIT_SPEC" ]; then
-            echo "run on capsule-emit main: the resolve job gave no capsule-emit main commit" >&2
-            exit 1
-          fi
-          sh otel/run.sh 3
+        if: ${{ !cancelled() && steps.spec.outcome == 'success' }}
+        timeout-minutes: 15
+        run: sh otel/run.sh 3
 
   main-source:
     name: ${{ matrix.example }} on capsule-emit main source (Python ${{ matrix.python }})
