@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
-# The claims dataset check, then the claims agent and every OpenTelemetry
-# quickstart: N, 1, 2 and 3 against the latest capsule-emit release and
-# against capsule-emit main; 4 and 5, which no release has yet, from
-# capsule-emit main's source. Main is resolved once per run, so every job
-# tests the same commit.
+# The claims dataset check, the claims agent and the OpenTelemetry
+# quickstarts: N, 1, 2 and 3 against the latest capsule-emit release and
+# against capsule-emit main, in one job per Python version and source; 4 and 5,
+# which no release has yet, from capsule-emit main's source. Main is resolved
+# once per run, so every job that uses main tests the same commit.
 # The demo job runs otel/demo.sh against a Jaeger service container and checks
 # both lookups (span to capsule, capsule to trace) from Jaeger's query API and
 # the ledger, on the capsule-emit release and on main.
@@ -50,51 +50,6 @@ jobs:
       - name: resolve capsule-emit main
         id: main
         run: sh .github/scripts/resolve-capsule-emit-main.sh >> "$GITHUB_OUTPUT"
-
-  release:
-    name: ${{ matrix.example }} on the capsule-emit release (Python ${{ matrix.python }})
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        example: [agent, N, "1", "2", "3"]
-        python: ["3.10", "3.13"]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version: ${{ matrix.python }}
-      - name: run ${{ matrix.example }}
-        env:
-          EXAMPLE: ${{ matrix.example }}
-        run: sh otel/run.sh "$EXAMPLE"
-
-  main:
-    name: ${{ matrix.example }} on capsule-emit main (Python ${{ matrix.python }})
-    needs: resolve
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    strategy:
-      fail-fast: false
-      matrix:
-        example: [agent, N, "1", "2", "3"]
-        python: ["3.10", "3.13"]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
-        with:
-          python-version: ${{ matrix.python }}
-      - name: run ${{ matrix.example }}
-        env:
-          EXAMPLE: ${{ matrix.example }}
-          CAPSULE_EMIT_SPEC: ${{ needs.resolve.outputs.spec }}
-        run: |
-          if [ -z "$CAPSULE_EMIT_SPEC" ]; then
-            echo "run on capsule-emit main: the resolve job gave no capsule-emit main commit" >&2
-            exit 1
-          fi
-          sh otel/run.sh "$EXAMPLE"
 
   # One job per Python version and dependency source, running the five examples
   # as named steps. A failing example does not skip the others; a failed set-up
