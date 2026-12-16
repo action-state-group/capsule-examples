@@ -1,1 +1,1 @@
-sh .github/scripts/check-all.sh
+git diff --check origin/main...HEAD

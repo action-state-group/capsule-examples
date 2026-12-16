@@ -15,16 +15,8 @@ git commit -s
 The line must match the commit's author name and email. To add it to commits
 you already made, run `git rebase --signoff main` and push again.
 
-## Before you open a pull request
+## Where to contribute
 
-- Keep every example runnable with one documented command from a fresh
-  virtual environment, and ending by verifying what it sealed.
-- Use only fictitious names and data. Amounts are decimal strings, never
-  floats.
-- Run the full check, which is what CI runs:
-
-  ```sh
-  sh .github/scripts/check-all.sh
-  ```
-
-By contributing you agree that your contribution is licensed under Apache-2.0.
+This repository is being archived and takes no new pull requests. The examples live in
+[capsule-evidence `examples/`](https://github.com/action-state-group/capsule-evidence/tree/main/examples);
+contribute there, following its CONTRIBUTING.md.
